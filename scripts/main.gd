@@ -24,6 +24,8 @@ var tournament_wins := 0
 var rival_total := 3
 var remote_kites: Dictionary = {}
 var remote_targets: Dictionary = {}
+var remote_cut_states: Dictionary = {}
+var online_duel_finished := false
 var network_tick := 0.0
 var profile := ConfigFile.new()
 var profile_coins := 0
@@ -64,8 +66,11 @@ func _process(delta: float) -> void:
 	wind = (0.35 + sin(match_time * 0.55) * 0.2) * wind_scale
 	_update_world_lighting()
 	_simulate_flight(delta)
-	if not practice_mode:
-		_simulate_combat(delta)
+	if multiplayer.multiplayer_peer == null:
+		if not practice_mode:
+			_simulate_combat(delta)
+	else:
+		_process_online_duel()
 	_process_voice(delta)
 	_process_network_state(delta)
 	_update_remote_kites(delta)
@@ -441,6 +446,8 @@ func _update_remote_kites(delta: float) -> void:
 func _process_network_state(delta: float) -> void:
 	if multiplayer.multiplayer_peer == null or multiplayer.multiplayer_peer.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
 		return
+	if multiplayer.multiplayer_peer == null or multiplayer.multiplayer_peer.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
+		return
 	network_tick += delta
 	if network_tick < 0.05:
 		return
@@ -448,22 +455,27 @@ func _process_network_state(delta: float) -> void:
 	var pos := kite.global_position
 	var rot := kite.global_rotation
 	if multiplayer.is_server():
-		_relay_player_state(multiplayer.get_unique_id(), pos, rot)
+		_relay_player_state(multiplayer.get_unique_id(), pos, rot, cutting)
+		_check_online_duel()
 	else:
-		_submit_player_state.rpc_id(1, pos, rot)
+		_submit_player_state.rpc_id(1, pos, rot, cutting)
 
 @rpc("any_peer", "call_remote", "unreliable_ordered")
-func _submit_player_state(pos: Vector3, rot: Vector3) -> void:
+func _submit_player_state(pos: Vector3, rot: Vector3, is_cutting: bool) -> void:
 	if multiplayer.is_server():
-		_relay_player_state(multiplayer.get_remote_sender_id(), pos, rot)
+		var sender := multiplayer.get_remote_sender_id()
+		_relay_player_state(sender, pos, rot, is_cutting)
+		remote_cut_states[sender] = is_cutting
+		_check_online_duel()
 
-func _relay_player_state(sender: int, pos: Vector3, rot: Vector3) -> void:
+func _relay_player_state(sender: int, pos: Vector3, rot: Vector3, is_cutting: bool) -> void:
 	for peer_id in multiplayer.get_peers():
 		if peer_id != sender:
-			_receive_player_state.rpc_id(peer_id, sender, pos, rot)
+			_receive_player_state.rpc_id(peer_id, sender, pos, rot, is_cutting)
 
 @rpc("authority", "call_remote", "unreliable_ordered")
-func _receive_player_state(sender: int, pos: Vector3, rot: Vector3) -> void:
+func _receive_player_state(sender: int, pos: Vector3, rot: Vector3, is_cutting: bool) -> void:
+	remote_cut_states[sender] = is_cutting
 	if not remote_kites.has(sender):
 		var remote := Node3D.new()
 		var points := PackedVector3Array([Vector3(0, 1.5, 0), Vector3(1.0, 0, 0), Vector3(0, -1.5, 0), Vector3(-1.0, 0, 0)])
@@ -496,6 +508,45 @@ func _receive_player_state(sender: int, pos: Vector3, rot: Vector3) -> void:
 	var remote_kite: Node3D = remote_kites[sender]
 	remote_targets[sender] = {"position": pos, "rotation": rot}
 
+
+func _process_online_duel() -> void:
+	if multiplayer.multiplayer_peer == null or multiplayer.multiplayer_peer.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
+		return
+	if multiplayer.is_server():
+		_check_online_duel()
+
+func _check_online_duel() -> void:
+	if not multiplayer.is_server() or online_duel_finished or round_over:
+		return
+	for peer_id in remote_targets.keys():
+		var target: Dictionary = remote_targets[peer_id]
+		var distance := kite.global_position.distance_to(target.position)
+		var rival_cutting := bool(remote_cut_states.get(peer_id, false))
+		if distance <= 2.2 and (cutting or rival_cutting):
+			var winner_id := multiplayer.get_unique_id() if cutting else peer_id
+			if cutting and rival_cutting:
+				winner_id = multiplayer.get_unique_id() if kite.global_position.distance_to(target.position) < 1.5 else peer_id
+			_online_duel_result.rpc(winner_id)
+			_apply_online_duel_result(winner_id)
+			return
+
+@rpc("authority", "call_remote", "reliable")
+func _online_duel_result(winner_id: int) -> void:
+	_apply_online_duel_result(winner_id)
+
+func _apply_online_duel_result(winner_id: int) -> void:
+	if online_duel_finished:
+		return
+	online_duel_finished = true
+	round_over = true
+	if winner_id == multiplayer.get_unique_id():
+		combat_status = "ONLINE DUEL WON! +25 COINS"
+		profile_coins += 25
+		profile_xp += 40
+		_save_profile()
+	else:
+		combat_status = "ONLINE DUEL LOST — REMATCH TO PLAY AGAIN"
+
 func _host_room() -> void:
 	var peer := ENetMultiplayerPeer.new()
 	var error := peer.create_server(GAME_PORT, 16)
@@ -517,6 +568,8 @@ func _join_room() -> void:
 		network_status.text = "Join failed: " + error_string(error)
 		return
 	multiplayer.multiplayer_peer = peer
+	online_duel_finished = false
+	round_over = false
 	network_status.text = "Connecting to " + host + ":" + str(GAME_PORT)
 
 func _on_peer_connected(id: int) -> void:
@@ -530,6 +583,10 @@ func _on_peer_disconnected(id: int) -> void:
 		remote_kites.erase(id)
 	if remote_targets.has(id):
 		remote_targets.erase(id)
+	if remote_cut_states.has(id):
+		remote_cut_states.erase(id)
+	online_duel_finished = false
+	round_over = false
 
 @rpc("any_peer", "call_remote", "reliable")
 func _submit_chat(message: String) -> void:
