@@ -29,6 +29,12 @@ func _ready() -> void:
 	_build_opponent()
 	_build_cameras()
 	_build_ui()
+	_setup_voice()
+	multiplayer.peer_connected.connect(_on_peer_connected)
+	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
+	multiplayer.connected_to_server.connect(func(): network_status.text = "Connected to room.")
+	multiplayer.connection_failed.connect(func(): network_status.text = "Connection failed. Check IP, port and host firewall.")
+	multiplayer.server_disconnected.connect(func(): network_status.text = "Host disconnected.")
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if not OS.has_feature("mobile") else Input.MOUSE_MODE_VISIBLE
 
 func _process(delta: float) -> void:
@@ -36,6 +42,7 @@ func _process(delta: float) -> void:
 	wind = 0.35 + sin(match_time * 0.55) * 0.2
 	_simulate_flight(delta)
 	_simulate_combat(delta)
+	_process_voice(delta)
 	if hud:
 		hud.text = "PATANG WARS   •   ROOFTOP TOURNAMENT\nROUND  %d / %d     WINS  %d\nWIND  %d%%     SPEED  %d%%\nCUT  %d%%     RIVAL CUT  %d%%\n%s\nCAMERA  %s  •  Drag / buttons to steer" % [tournament_round, rival_total, tournament_wins, int(abs(wind) * 100.0), int(flight_speed * 100.0), int(cut_progress * 100.0), int(enemy_progress * 100.0), combat_status, "FIRST PERSON" if active_camera == 0 else "THIRD PERSON"]
 
@@ -329,7 +336,7 @@ func _build_chat_ui(layer: CanvasLayer) -> void:
 	chat_log = RichTextLabel.new()
 	chat_log.custom_minimum_size = Vector2(380, 245)
 	chat_log.bbcode_enabled = true
-	chat_log.text = "[color=sky_blue]System:[/color] Local chat ready. Online room connection is not active yet."
+	chat_log.text = "[color=sky_blue]System:[/color] Chat ready. Host or join a room for online chat."
 	layout.add_child(chat_log)
 	chat_input = LineEdit.new()
 	chat_input.placeholder_text = "Type a message..."
@@ -342,12 +349,31 @@ func _build_chat_ui(layer: CanvasLayer) -> void:
 	send_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	actions.add_child(send_button)
 	var voice_button := Button.new()
-	voice_button.text = "VOICE: NOT CONNECTED"
-	voice_button.disabled = true
-	voice_button.tooltip_text = "Live voice needs a peer-to-peer room/signalling connection. It is not active in this prototype."
+	voice_button.text = "MIC OFF"
+	voice_button.disabled = false
+	voice_button.tooltip_text = "Enable or mute microphone while connected to a room."
+	voice_button_ref = voice_button
 	voice_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	actions.add_child(voice_button)
+	var connection_row := HBoxContainer.new()
+	layout.add_child(connection_row)
+	address_input = LineEdit.new()
+	address_input.placeholder_text = "Host IP address"
+	address_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	connection_row.add_child(address_input)
+	var host_button := Button.new()
+	host_button.text = "HOST"
+	connection_row.add_child(host_button)
+	var join_button := Button.new()
+	join_button.text = "JOIN"
+	connection_row.add_child(join_button)
+	network_status = Label.new()
+	network_status.text = "Offline • Host a room or enter host IP"
+	layout.add_child(network_status)
 	chat_toggle.pressed.connect(func(): chat_panel.visible = not chat_panel.visible)
+	host_button.pressed.connect(_host_room)
+	join_button.pressed.connect(_join_room)
+	voice_button.pressed.connect(_toggle_voice)
 	send_button.pressed.connect(_send_chat_message)
 	chat_input.text_submitted.connect(func(_value: String): _send_chat_message())
 
@@ -357,7 +383,13 @@ func _send_chat_message() -> void:
 	var message := chat_input.text.strip_edges()
 	if message.is_empty():
 		return
-	chat_log.append_text("\\n[color=light_green]You:[/color] " + message.replace("[", "[​"))
+	if multiplayer.multiplayer_peer != null and multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+		if multiplayer.is_server():
+			_broadcast_chat(multiplayer.get_unique_id(), message)
+		else:
+			_submit_chat.rpc_id(1, message)
+	else:
+		_append_chat("You (local)", message)
 	chat_input.clear()
 	chat_log.scroll_to_line(chat_log.get_line_count())
 
