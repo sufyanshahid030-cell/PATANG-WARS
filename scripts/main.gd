@@ -150,6 +150,9 @@ func _simulate_combat(delta: float) -> void:
 		enemy_progress = maxf(enemy_progress - delta * 0.035, 0.0)
 	if cut_progress >= 1.0:
 		tournament_wins += 1
+		profile_coins += 25
+		profile_xp += 40
+		_save_profile()
 		if tournament_round >= rival_total:
 			round_over = true
 			combat_status = "CHAMPION! TOURNAMENT WON"
