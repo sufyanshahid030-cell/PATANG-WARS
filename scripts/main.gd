@@ -428,7 +428,7 @@ func _setup_voice() -> void:
 	mic_player.bus = "VoiceCapture"
 	add_child(mic_player)
 	voice_generator = AudioStreamGenerator.new()
-	voice_generator.mix_rate = 24000.0
+	voice_generator.mix_rate = AudioServer.get_mix_rate()
 	voice_generator.buffer_length = 0.35
 	voice_output = AudioStreamPlayer.new()
 	voice_output.stream = voice_generator
