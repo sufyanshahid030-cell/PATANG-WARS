@@ -13,10 +13,17 @@ var kite_velocity := Vector3(0.0, 0.0, 0.0)
 var steer_input := Vector2.ZERO
 var kite_home := Vector3(0.0, 4.8, -7.0)
 var flight_speed := 0.0
+var opponent: Node3D
+var cutting := false
+var cut_progress := 0.0
+var enemy_progress := 0.0
+var round_over := false
+var combat_status := "RIVAL INCOMING"
 
 func _ready() -> void:
 	_build_world()
 	_build_kite()
+	_build_opponent()
 	_build_cameras()
 	_build_ui()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if not OS.has_feature("mobile") else Input.MOUSE_MODE_VISIBLE
@@ -25,8 +32,9 @@ func _process(delta: float) -> void:
 	match_time += delta
 	wind = 0.35 + sin(match_time * 0.55) * 0.2
 	_simulate_flight(delta)
+	_simulate_combat(delta)
 	if hud:
-		hud.text = "PATANG WARS   •   PRACTICE FLIGHT\nWIND  %d%%     SPEED  %d%%\nCAMERA  %s\nDrag to steer • Hold ◀ ▶ • Tap CAMERA" % [int(abs(wind) * 100.0), int(flight_speed * 100.0), "FIRST PERSON" if active_camera == 0 else "THIRD PERSON"]
+		hud.text = "PATANG WARS   •   KITE DUEL\nWIND  %d%%     SPEED  %d%%\nCUT  %d%%     RIVAL CUT  %d%%\n%s\nCAMERA  %s  •  Drag / buttons to steer" % [int(abs(wind) * 100.0), int(flight_speed * 100.0), int(cut_progress * 100.0), int(enemy_progress * 100.0), combat_status, "FIRST PERSON" if active_camera == 0 else "THIRD PERSON"]
 
 func _simulate_flight(delta: float) -> void:
 	if not is_instance_valid(kite):
@@ -65,6 +73,64 @@ func _steer(relative: Vector2) -> void:
 	steer_input.y = clampf(-relative.y * 0.012, -1.0, 1.0)
 	if camera_fp:
 		camera_fp.rotation = Vector3(pitch, yaw, 0.0)
+
+
+func _build_opponent() -> void:
+	opponent = Node3D.new()
+	opponent.position = Vector3(4.0, 5.8, -9.0)
+	add_child(opponent)
+	var points := PackedVector3Array([Vector3(0, 1.25, 0), Vector3(0.85, 0, 0), Vector3(0, -1.25, 0), Vector3(-0.85, 0, 0)])
+	var colors := [Color(0.08, 0.9, 0.55), Color(0.05, 0.55, 0.95), Color(0.95, 0.85, 0.12), Color(0.1, 0.75, 0.65)]
+	for i in range(4):
+		var mesh := ArrayMesh.new()
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([points[0], points[(i + 1) % 4], points[(i + 2) % 4]])
+		arrays[Mesh.ARRAY_COLOR] = PackedColorArray([colors[i], colors[i], colors[i]])
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var panel := MeshInstance3D.new()
+		panel.mesh = mesh
+		var material := StandardMaterial3D.new()
+		material.vertex_color_use_as_albedo = true
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.cull_mode = BaseMaterial3D.CULL_DISABLED
+		panel.material_override = material
+		opponent.add_child(panel)
+	var rod_mesh := CylinderMesh.new()
+	rod_mesh.top_radius = 0.02
+	rod_mesh.bottom_radius = 0.02
+	rod_mesh.height = 2.6
+	var rod := MeshInstance3D.new()
+	rod.mesh = rod_mesh
+	rod.material_override = _mat(Color(0.08, 0.08, 0.1))
+	opponent.add_child(rod)
+
+func _simulate_combat(delta: float) -> void:
+	if not is_instance_valid(opponent) or round_over:
+		return
+	var rival_target := kite_home + Vector3(sin(match_time * 0.72) * 3.2, 1.1 + sin(match_time * 1.1) * 1.0, -2.0 + cos(match_time * 0.5) * 2.0)
+	opponent.position = opponent.position.lerp(rival_target, delta * 0.8)
+	opponent.rotation = Vector3(sin(match_time) * 0.12, cos(match_time * 0.7) * 0.3, sin(match_time * 1.4) * 0.12)
+	var distance := kite.global_position.distance_to(opponent.global_position)
+	if distance < 2.2 and cutting:
+		cut_progress = minf(cut_progress + delta * 0.42, 1.0)
+		combat_status = "STRING CLASH! KEEP CLOSE"
+	elif distance < 2.8:
+		cut_progress = maxf(cut_progress - delta * 0.08, 0.0)
+		combat_status = "RIVAL NEAR — PRESS CUT"
+	else:
+		cut_progress = maxf(cut_progress - delta * 0.04, 0.0)
+		combat_status = "CHASE THE RIVAL"
+	if distance < 2.0 and not cutting:
+		enemy_progress = minf(enemy_progress + delta * 0.16, 1.0)
+	else:
+		enemy_progress = maxf(enemy_progress - delta * 0.035, 0.0)
+	if cut_progress >= 1.0:
+		round_over = true
+		combat_status = "YOU WIN! RIVAL KITE CUT"
+	elif enemy_progress >= 1.0:
+		round_over = true
+		combat_status = "RIVAL WINS — TRY AGAIN"
 
 func _build_world() -> void:
 	var env := WorldEnvironment.new()
@@ -199,6 +265,13 @@ func _build_ui() -> void:
 	layer.add_child(up_button)
 	up_button.button_down.connect(func(): steer_input.y = 1.0)
 	up_button.button_up.connect(func(): steer_input.y = 0.0)
+	var cut_button := Button.new()
+	cut_button.text = "HOLD  CUT"
+	cut_button.position = Vector2(1010, 560)
+	cut_button.size = Vector2(190, 90)
+	layer.add_child(cut_button)
+	cut_button.button_down.connect(func(): cutting = true)
+	cut_button.button_up.connect(func(): cutting = false)
 	var down_button := Button.new()
 	down_button.text = "DOWN"
 	down_button.position = Vector2(24, 455)
