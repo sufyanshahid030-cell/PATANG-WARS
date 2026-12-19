@@ -13,11 +13,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-      - name: Validate Godot project
-        uses: firebelley/godot-export@v6
+      - name: Setup Godot 4
+        uses: chickensoft-games/setup-godot@v1
         with:
-          godot-version: 4.4.1
-          export-templates: false
-          cache: true
-          preset: Linux
-          export: false
+          version: 4.4.1
+          use-dotnet: false
+      - name: Import and validate project
+        run: godot --headless --editor --path . --quit
