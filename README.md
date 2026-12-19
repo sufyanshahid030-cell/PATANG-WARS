@@ -1,25 +1,29 @@
 # PATANG WARS 🪁
 
-A zero-budget Android-first kite-fighting game prototype built with **Godot 4**.
+A zero-budget, Android-first 3D kite-fighting game prototype built with Godot 4.4.
 
-## Current Phase 1 foundation
-- Stylized 3D rooftop environment and procedural sky
-- Animated kite prototype
+## Included in the current prototype
+
+- Procedural 3D rooftop city environment and sky
+- Kite flight with wind, steering, tether response and speed
 - First-person and third-person camera toggle
-- Touch-friendly steering buttons and drag steering
-- Keyboard/mouse support for desktop testing
-- Mobile-friendly GL Compatibility renderer
+- Touch buttons plus mouse/touch-drag steering
+- Three-round rival tournament with win/lose progression
+- Room host/join using ENet and direct host IP on UDP port 24567
+- Multiplayer text chat
+- Microphone capture and relayed live voice packets
+- Networked player-kite position updates
 
-## Planned roadmap
-1. Flight feel, wind response, and kite control polish
-2. Safe fictional kite-string duel mechanics
-3. Story campaign, rivals, missions, and tournaments
-4. 60 kite cosmetics and 60 virtual dor cosmetics
-5. Online rooms, matchmaking, team battles, and leaderboard
-6. Android export, device testing, optimization, and APK release
+## Important multiplayer limits
+
+This is an early peer-hosted multiplayer implementation, not a production matchmaking service. The host must be reachable by other players. Public internet play may require router UDP port forwarding or a suitable relay/VPN; local Wi-Fi/LAN is the easiest first test. No free always-on relay or dedicated server is included. Voice quality, Android microphone permission/export configuration, and multi-device connectivity still require real-device testing. GitHub Actions validation is not a substitute for that testing.
+
+The game currently has a local AI rival tournament alongside the online room prototype. Online match rules, synchronized combat outcomes, matchmaking, accounts, persistent leaderboards, cosmetics inventory, and anti-cheat are not complete.
 
 ## Open in Godot
-Open this repository folder in Godot 4.4 or newer and run `scenes/main.tscn`.
 
-## Important
-This repository currently contains the Phase 1 prototype foundation, not the finished game. Online multiplayer and the final Android APK are not implemented yet. The project will target free tooling and free-tier hosting only; online capacity depends on provider limits.
+Open this repository folder in Godot 4.4.x and run `scenes/main.tscn`.
+
+## Zero-budget policy
+
+The project targets free tooling. No paid API, paid hosting, subscription, or billing dependency is intentionally added. Any future online service must be evaluated against its free-tier limits before being included.
