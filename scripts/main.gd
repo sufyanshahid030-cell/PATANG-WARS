@@ -424,19 +424,35 @@ func _relay_player_state(sender: int, pos: Vector3, rot: Vector3) -> void:
 @rpc("authority", "call_remote", "unreliable_ordered")
 func _receive_player_state(sender: int, pos: Vector3, rot: Vector3) -> void:
 	if not remote_kites.has(sender):
-		var remote := MeshInstance3D.new()
-		var mesh := SphereMesh.new()
-		mesh.radius = 0.38
-		mesh.height = 0.76
-		remote.mesh = mesh
-		var material := StandardMaterial3D.new()
-		material.albedo_color = Color(0.1, 0.95, 0.85)
-		material.emission_enabled = true
-		material.emission = Color(0.05, 0.55, 0.5)
-		remote.material_override = material
+		var remote := Node3D.new()
+		var points := PackedVector3Array([Vector3(0, 1.5, 0), Vector3(1.0, 0, 0), Vector3(0, -1.5, 0), Vector3(-1.0, 0, 0)])
+		var colors := [Color(0.05, 0.95, 0.85), Color(0.12, 0.55, 1.0), Color(0.85, 0.2, 1.0), Color(0.05, 0.75, 0.55)]
+		for i in range(4):
+			var mesh := ArrayMesh.new()
+			var arrays := []
+			arrays.resize(Mesh.ARRAY_MAX)
+			arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([points[0], points[(i + 1) % 4], points[(i + 2) % 4]])
+			arrays[Mesh.ARRAY_COLOR] = PackedColorArray([colors[i], colors[i], colors[i]])
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+			var panel := MeshInstance3D.new()
+			panel.mesh = mesh
+			var material := StandardMaterial3D.new()
+			material.vertex_color_use_as_albedo = true
+			material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			material.cull_mode = BaseMaterial3D.CULL_DISABLED
+			panel.material_override = material
+			remote.add_child(panel)
+		var spine := MeshInstance3D.new()
+		var rod := CylinderMesh.new()
+		rod.top_radius = 0.025
+		rod.bottom_radius = 0.025
+		rod.height = 3.1
+		spine.mesh = rod
+		spine.material_override = _mat(Color(0.08, 0.08, 0.1))
+		remote.add_child(spine)
 		add_child(remote)
 		remote_kites[sender] = remote
-	var remote_kite: MeshInstance3D = remote_kites[sender]
+	var remote_kite: Node3D = remote_kites[sender]
 	remote_kite.global_position = pos
 	remote_kite.global_rotation = rot
 
