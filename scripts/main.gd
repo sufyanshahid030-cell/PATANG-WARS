@@ -1,6 +1,8 @@
 extends Node3D
 
 var kite: Node3D
+var dor_line: MeshInstance3D
+var dor_mesh: ImmediateMesh
 var camera_fp: Camera3D
 var camera_tp: Camera3D
 var active_camera := 0
@@ -66,6 +68,7 @@ func _process(delta: float) -> void:
 	wind = (0.35 + sin(match_time * 0.55) * 0.2) * wind_scale
 	_update_world_lighting()
 	_simulate_flight(delta)
+	_update_dor_line()
 	if multiplayer.multiplayer_peer == null:
 		if not practice_mode:
 			_simulate_combat(delta)
@@ -266,6 +269,24 @@ func _build_kite() -> void:
 	spine.mesh = rod
 	spine.material_override = _mat(Color(0.12, 0.08, 0.05))
 	kite.add_child(spine)
+	dor_mesh = ImmediateMesh.new()
+	dor_line = MeshInstance3D.new()
+	dor_line.mesh = dor_mesh
+	var dor_material := StandardMaterial3D.new()
+	dor_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dor_material.albedo_color = Color(0.96, 0.82, 0.48)
+	dor_material.no_depth_test = true
+	dor_line.material_override = dor_material
+	add_child(dor_line)
+
+func _update_dor_line() -> void:
+	if dor_mesh == null or not is_instance_valid(kite):
+		return
+	dor_mesh.clear_surfaces()
+	dor_mesh.surface_begin(Mesh.PRIMITIVE_LINES)
+	dor_mesh.surface_add_vertex(kite.global_position)
+	dor_mesh.surface_add_vertex(kite_home)
+	dor_mesh.surface_end()
 
 func _build_cameras() -> void:
 	camera_fp = Camera3D.new()
