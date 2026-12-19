@@ -296,8 +296,8 @@ func _build_cameras() -> void:
 	add_child(camera_fp)
 	camera_tp = Camera3D.new()
 	camera_tp.position = Vector3(0, 7.5, 13.0)
-	camera_tp.look_at(Vector3(0, 3.5, -7))
 	add_child(camera_tp)
+	camera_tp.look_at(Vector3(0, 3.5, -7))
 
 func _switch_camera() -> void:
 	active_camera = 1 - active_camera
