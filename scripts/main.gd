@@ -25,6 +25,12 @@ var rival_total := 3
 var remote_kites: Dictionary = {}
 var remote_targets: Dictionary = {}
 var network_tick := 0.0
+var profile := ConfigFile.new()
+var profile_coins := 0
+var profile_xp := 0
+var skin_index := 0
+var last_daily_reward := ""
+var skin_colors := [Color(0.95, 0.12, 0.2), Color(0.12, 0.65, 1.0), Color(0.2, 0.9, 0.42), Color(0.8, 0.25, 1.0), Color(1.0, 0.62, 0.08), Color(0.95, 0.95, 1.0)]
 
 func _ready() -> void:
 	_build_world()
@@ -32,6 +38,7 @@ func _ready() -> void:
 	_build_opponent()
 	_build_cameras()
 	_build_ui()
+	_load_profile()
 	_setup_voice()
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
@@ -304,6 +311,7 @@ func _build_ui() -> void:
 	down_button.button_down.connect(func(): steer_input.y = -1.0)
 	down_button.button_up.connect(func(): steer_input.y = 0.0)
 	_build_chat_ui(layer)
+	_build_progression_ui(layer)
 
 var chat_log: RichTextLabel
 var chat_input: LineEdit
@@ -596,6 +604,90 @@ func _relay_voice(sender: int, samples: PackedVector2Array) -> void:
 func _receive_voice(_sender: int, samples: PackedVector2Array) -> void:
 	if voice_playback != null and samples.size() <= 1200:
 		voice_playback.push_buffer(samples)
+
+func _build_progression_ui(layer: CanvasLayer) -> void:
+	var reward := Button.new()
+	reward.text = "DAILY REWARD"
+	reward.position = Vector2(24, 215)
+	reward.size = Vector2(170, 48)
+	layer.add_child(reward)
+	reward.pressed.connect(_claim_daily_reward)
+	var skin := Button.new()
+	skin.text = "NEXT KITE SKIN"
+	skin.position = Vector2(24, 270)
+	skin.size = Vector2(170, 48)
+	layer.add_child(skin)
+	skin.pressed.connect(_next_skin)
+	var restart := Button.new()
+	restart.text = "RESTART ROUND"
+	restart.position = Vector2(24, 325)
+	restart.size = Vector2(170, 48)
+	layer.add_child(restart)
+	restart.pressed.connect(_restart_tournament)
+
+func _load_profile() -> void:
+	profile.load("user://profile.cfg")
+	profile_coins = int(profile.get_value("player", "coins", 0))
+	profile_xp = int(profile.get_value("player", "xp", 0))
+	skin_index = int(profile.get_value("player", "skin", 0)) % skin_colors.size()
+	last_daily_reward = str(profile.get_value("player", "daily_date", ""))
+	_apply_kite_skin()
+
+func _save_profile() -> void:
+	profile.set_value("player", "coins", profile_coins)
+	profile.set_value("player", "xp", profile_xp)
+	profile.set_value("player", "skin", skin_index)
+	profile.set_value("player", "daily_date", last_daily_reward)
+	profile.save("user://profile.cfg")
+
+func _claim_daily_reward() -> void:
+	var today := Time.get_date_string_from_system()
+	if last_daily_reward == today:
+		combat_status = "DAILY REWARD ALREADY CLAIMED"
+		return
+	last_daily_reward = today
+	profile_coins += 100
+	profile_xp += 50
+	_save_profile()
+	combat_status = "DAILY BONUS: +100 COINS, +50 XP"
+
+func _next_skin() -> void:
+	var next_index := (skin_index + 1) % skin_colors.size()
+	if next_index >= 2 and profile_coins < 50:
+		combat_status = "NEED 50 COINS TO UNLOCK THIS SKIN"
+		return
+	if next_index >= 2:
+		profile_coins -= 50
+	skin_index = next_index
+	_apply_kite_skin()
+	_save_profile()
+	combat_status = "KITE SKIN CHANGED"
+
+func _apply_kite_skin() -> void:
+	if not is_instance_valid(kite):
+		return
+	var chosen: Color = skin_colors[skin_index]
+	for child in kite.get_children():
+		if child is MeshInstance3D and child.mesh is ArrayMesh:
+			var material := StandardMaterial3D.new()
+			material.albedo_color = chosen
+			material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			material.cull_mode = BaseMaterial3D.CULL_DISABLED
+			child.material_override = material
+
+func _restart_tournament() -> void:
+	tournament_round = 1
+	tournament_wins = 0
+	cut_progress = 0.0
+	enemy_progress = 0.0
+	round_over = false
+	combat_status = "RIVAL INCOMING"
+	opponent.position = Vector3(4.0, 5.8, -9.0)
+	kite.position = kite_home
+	kite_velocity = Vector3.ZERO
+	profile_coins += 10
+	profile_xp += 10
+	_save_profile()
 
 func _mat(color: Color) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
