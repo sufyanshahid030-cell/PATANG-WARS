@@ -29,6 +29,10 @@ This is an early peer-hosted multiplayer implementation, not a production matchm
 
 The game currently has a local AI rival tournament and an early host-checked online kite duel. The online duel is a basic peer-hosted prototype, not a competitive authoritative server: latency, simultaneous cuts, reconnects and multi-device fairness need testing. Matchmaking, accounts, persistent leaderboards, team modes, battle royale rules, cosmetics inventory and anti-cheat are not complete.
 
+## Android export preset
+
+The repository now includes an Android ARM64 export preset (`export_presets.cfg`) using package ID `com.sufyan.patangwars`, immersive landscape play, and internet/microphone permissions. To produce an APK, install the matching Godot 4.4.1 Android export templates, OpenJDK 17 and Android SDK, configure the Android SDK/Java paths in Godot Editor Settings, then choose Project → Export → Android. The preset alone does not contain the export templates or SDK, so it does not mean an APK has already been built.
+
 ## Open in Godot
 
 Open this repository folder in Godot 4.4.x and run `scenes/main.tscn`.
