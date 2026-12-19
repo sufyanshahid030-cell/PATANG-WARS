@@ -296,6 +296,17 @@ func _build_ui() -> void:
 var chat_log: RichTextLabel
 var chat_input: LineEdit
 var chat_panel: PanelContainer
+var network_status: Label
+var address_input: LineEdit
+var voice_button_ref: Button
+var mic_player: AudioStreamPlayer
+var voice_capture: AudioEffectCapture
+var voice_output: AudioStreamPlayer
+var voice_generator: AudioStreamGenerator
+var voice_playback: AudioStreamGeneratorPlayback
+var voice_enabled := false
+var voice_accumulator := 0.0
+const GAME_PORT := 24567
 
 func _build_chat_ui(layer: CanvasLayer) -> void:
 	var chat_toggle := Button.new()
@@ -349,6 +360,131 @@ func _send_chat_message() -> void:
 	chat_log.append_text("\\n[color=light_green]You:[/color] " + message.replace("[", "[​"))
 	chat_input.clear()
 	chat_log.scroll_to_line(chat_log.get_line_count())
+
+func _host_room() -> void:
+	var peer := ENetMultiplayerPeer.new()
+	var error := peer.create_server(GAME_PORT, 16)
+	if error != OK:
+		network_status.text = "Host failed: " + error_string(error)
+		return
+	multiplayer.multiplayer_peer = peer
+	network_status.text = "Room hosted • Share your public IP • Port " + str(GAME_PORT)
+	_append_chat("System", "Room hosted. Share your IP address and port " + str(GAME_PORT) + ".")
+
+func _join_room() -> void:
+	var host := address_input.text.strip_edges()
+	if host.is_empty():
+		network_status.text = "Enter the host IP address first."
+		return
+	var peer := ENetMultiplayerPeer.new()
+	var error := peer.create_client(host, GAME_PORT)
+	if error != OK:
+		network_status.text = "Join failed: " + error_string(error)
+		return
+	multiplayer.multiplayer_peer = peer
+	network_status.text = "Connecting to " + host + ":" + str(GAME_PORT)
+
+func _on_peer_connected(id: int) -> void:
+	network_status.text = "Online • " + str(multiplayer.get_peers().size() + 1) + " players"
+	_append_chat("System", "Player " + str(id) + " joined.")
+
+func _on_peer_disconnected(id: int) -> void:
+	_append_chat("System", "Player " + str(id) + " left.")
+
+@rpc("any_peer", "call_remote", "reliable")
+func _submit_chat(message: String) -> void:
+	if not multiplayer.is_server():
+		return
+	var sender := multiplayer.get_remote_sender_id()
+	_broadcast_chat(sender, message)
+
+func _broadcast_chat(sender: int, message: String) -> void:
+	_append_chat("Player " + str(sender), message)
+	_deliver_chat.rpc(sender, message)
+
+@rpc("authority", "call_remote", "reliable")
+func _deliver_chat(sender: int, message: String) -> void:
+	_append_chat("Player " + str(sender), message)
+
+func _append_chat(sender: String, message: String) -> void:
+	if chat_log == null:
+		return
+	var safe_message := message.replace("[", "[​").replace("]", "]​")
+	chat_log.append_text("\\n[color=light_green]" + sender + ":[/color] " + safe_message)
+	chat_log.scroll_to_line(chat_log.get_line_count())
+
+func _setup_voice() -> void:
+	var bus_index := AudioServer.get_bus_index("VoiceCapture")
+	if bus_index == -1:
+		bus_index = AudioServer.bus_count
+		AudioServer.add_bus(bus_index)
+		AudioServer.set_bus_name(bus_index, "VoiceCapture")
+		AudioServer.set_bus_mute(bus_index, false)
+	voice_capture = AudioEffectCapture.new()
+	voice_capture.buffer_length = 0.25
+	AudioServer.add_bus_effect(bus_index, voice_capture)
+	mic_player = AudioStreamPlayer.new()
+	mic_player.stream = AudioStreamMicrophone.new()
+	mic_player.bus = "VoiceCapture"
+	add_child(mic_player)
+	voice_generator = AudioStreamGenerator.new()
+	voice_generator.mix_rate = 24000.0
+	voice_generator.buffer_length = 0.35
+	voice_output = AudioStreamPlayer.new()
+	voice_output.stream = voice_generator
+	add_child(voice_output)
+	voice_output.play()
+	voice_playback = voice_output.get_stream_playback() as AudioStreamGeneratorPlayback
+
+func _toggle_voice() -> void:
+	if multiplayer.multiplayer_peer == null or multiplayer.multiplayer_peer.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
+		network_status.text = "Join a room before enabling voice."
+		return
+	voice_enabled = not voice_enabled
+	if voice_enabled:
+		if OS.has_feature("android"):
+			OS.request_permissions()
+		mic_player.play()
+		voice_button_ref.text = "MIC ON"
+		_append_chat("System", "Microphone enabled. Use mute to stop sending voice.")
+	else:
+		mic_player.stop()
+		voice_button_ref.text = "MIC OFF"
+		_append_chat("System", "Microphone muted.")
+
+func _process_voice(delta: float) -> void:
+	if not voice_enabled or voice_capture == null:
+		return
+	voice_accumulator += delta
+	if voice_accumulator < 0.04:
+		return
+	voice_accumulator = 0.0
+	var available := voice_capture.get_frames_available()
+	if available <= 0:
+		return
+	var frames := mini(available, 960)
+	var samples := voice_capture.get_buffer(frames)
+	if samples.is_empty():
+		return
+	if multiplayer.is_server():
+		_relay_voice(multiplayer.get_unique_id(), samples)
+	else:
+		_submit_voice.rpc_id(1, samples)
+
+@rpc("any_peer", "call_remote", "unreliable_ordered", 1)
+func _submit_voice(samples: PackedVector2Array) -> void:
+	if multiplayer.is_server() and samples.size() <= 1200:
+		_relay_voice(multiplayer.get_remote_sender_id(), samples)
+
+func _relay_voice(sender: int, samples: PackedVector2Array) -> void:
+	for peer_id in multiplayer.get_peers():
+		if peer_id != sender:
+			_receive_voice.rpc_id(peer_id, sender, samples)
+
+@rpc("authority", "call_remote", "unreliable_ordered", 1)
+func _receive_voice(_sender: int, samples: PackedVector2Array) -> void:
+	if voice_playback != null and samples.size() <= 1200:
+		voice_playback.push_buffer(samples)
 
 func _mat(color: Color) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
