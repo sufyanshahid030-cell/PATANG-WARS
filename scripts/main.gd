@@ -9,6 +9,10 @@ var pitch := -0.12
 var wind := 0.35
 var match_time := 0.0
 var hud: Label
+var kite_velocity := Vector3(0.0, 0.0, 0.0)
+var steer_input := Vector2.ZERO
+var kite_home := Vector3(0.0, 4.8, -7.0)
+var flight_speed := 0.0
 
 func _ready() -> void:
 	_build_world()
@@ -20,11 +24,29 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	match_time += delta
 	wind = 0.35 + sin(match_time * 0.55) * 0.2
-	if is_instance_valid(kite):
-		kite.position = Vector3(sin(match_time * 0.8) * 0.35, 4.8 + sin(match_time * 1.7) * 0.22, -7.0 + cos(match_time * 0.6) * 0.3)
-		kite.rotation = Vector3(sin(match_time) * 0.08, yaw * 0.18, cos(match_time * 0.9) * 0.12)
+	_simulate_flight(delta)
 	if hud:
-		hud.text = "PATANG WARS   •   PRACTICE FLIGHT\nWIND  %d%%     CAMERA  %s\nDrag to steer • Tap CAMERA to switch" % [int(abs(wind) * 100.0), "FIRST PERSON" if active_camera == 0 else "THIRD PERSON"]
+		hud.text = "PATANG WARS   •   PRACTICE FLIGHT\nWIND  %d%%     SPEED  %d%%\nCAMERA  %s\nDrag to steer • Hold ◀ ▶ • Tap CAMERA" % [int(abs(wind) * 100.0), int(flight_speed * 100.0), "FIRST PERSON" if active_camera == 0 else "THIRD PERSON"]
+
+func _simulate_flight(delta: float) -> void:
+	if not is_instance_valid(kite):
+		return
+	var wind_force := Vector3(sin(match_time * 0.7) * wind * 1.1, 0.12 + sin(match_time * 1.3) * 0.16, -0.22)
+	var steering_force := Vector3(steer_input.x * 4.2, steer_input.y * 3.2, 0.0)
+	var lift := Vector3.UP * (0.8 + abs(wind) * 1.1 + maxf(kite_velocity.z * -0.08, -0.25))
+	var tether := (kite_home - kite.position) * 0.42
+	var acceleration := wind_force + steering_force + lift + tether - kite_velocity * 0.72
+	kite_velocity += acceleration * delta
+	kite_velocity = kite_velocity.limit_length(5.0)
+	kite.position += kite_velocity * delta
+	kite.position.y = clampf(kite.position.y, 2.8, 10.5)
+	kite.position.x = clampf(kite.position.x, -9.0, 9.0)
+	kite.position.z = clampf(kite.position.z, -13.0, -3.5)
+	flight_speed = kite_velocity.length() / 5.0
+	kite.rotation = Vector3(-0.12 + kite_velocity.y * 0.045, yaw * 0.18 + kite_velocity.x * 0.08, -kite_velocity.x * 0.11 + cos(match_time * 2.0) * 0.035)
+	if active_camera == 1 and camera_tp:
+		camera_tp.position = camera_tp.position.lerp(Vector3(kite.position.x * 0.22, 7.5 + kite.position.y * 0.12, 13.0), delta * 2.0)
+		camera_tp.look_at(kite.position + Vector3(0, 0.2, -1.0))
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -38,7 +60,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _steer(relative: Vector2) -> void:
 	yaw -= relative.x * 0.003
-	pitch = clamp(pitch - relative.y * 0.002, -0.55, 0.45)
+	pitch = clampf(pitch - relative.y * 0.002, -0.55, 0.45)
+	steer_input.x = clampf(-relative.x * 0.012, -1.0, 1.0)
+	steer_input.y = clampf(-relative.y * 0.012, -1.0, 1.0)
 	if camera_fp:
 		camera_fp.rotation = Vector3(pitch, yaw, 0.0)
 
@@ -59,12 +83,10 @@ func _build_world() -> void:
 	world.ambient_light_energy = 0.8
 	env.environment = world
 	add_child(env)
-
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-48, -32, 0)
 	sun.light_energy = 1.25
 	add_child(sun)
-
 	_add_box(Vector3(0, -0.6, 0), Vector3(34, 1, 34), Color(0.83, 0.57, 0.34))
 	for x in range(-3, 4):
 		for z in range(-3, 4):
@@ -95,6 +117,7 @@ func _add_box(pos: Vector3, size: Vector3, color: Color) -> void:
 
 func _build_kite() -> void:
 	kite = Node3D.new()
+	kite.position = kite_home
 	add_child(kite)
 	var colors := [Color(0.95, 0.12, 0.2), Color(1.0, 0.72, 0.12), Color(0.12, 0.8, 0.9), Color(0.58, 0.22, 0.95)]
 	var points := PackedVector3Array([Vector3(0, 1.5, 0), Vector3(1.0, 0, 0), Vector3(0, -1.5, 0), Vector3(-1.0, 0, 0)])
@@ -119,7 +142,6 @@ func _build_kite() -> void:
 	rod.bottom_radius = 0.025
 	rod.height = 3.1
 	spine.mesh = rod
-	spine.position.y = 0
 	spine.material_override = _mat(Color(0.12, 0.08, 0.05))
 	kite.add_child(spine)
 
@@ -152,7 +174,7 @@ func _build_ui() -> void:
 	layer.add_child(hud)
 	var switch := Button.new()
 	switch.text = "CAMERA"
-	switch.position = Vector2(24, 112)
+	switch.position = Vector2(24, 145)
 	switch.size = Vector2(150, 52)
 	switch.pressed.connect(_switch_camera)
 	layer.add_child(switch)
@@ -161,13 +183,29 @@ func _build_ui() -> void:
 	steer_left.position = Vector2(24, 560)
 	steer_left.size = Vector2(90, 90)
 	layer.add_child(steer_left)
-	steer_left.button_down.connect(func(): yaw += 0.12)
+	steer_left.button_down.connect(func(): steer_input.x = -1.0)
+	steer_left.button_up.connect(func(): steer_input.x = 0.0)
 	var steer_right := Button.new()
 	steer_right.text = "▶"
 	steer_right.position = Vector2(130, 560)
 	steer_right.size = Vector2(90, 90)
 	layer.add_child(steer_right)
-	steer_right.button_down.connect(func(): yaw -= 0.12)
+	steer_right.button_down.connect(func(): steer_input.x = 1.0)
+	steer_right.button_up.connect(func(): steer_input.x = 0.0)
+	var up_button := Button.new()
+	up_button.text = "UP"
+	up_button.position = Vector2(130, 455)
+	up_button.size = Vector2(90, 70)
+	layer.add_child(up_button)
+	up_button.button_down.connect(func(): steer_input.y = 1.0)
+	up_button.button_up.connect(func(): steer_input.y = 0.0)
+	var down_button := Button.new()
+	down_button.text = "DOWN"
+	down_button.position = Vector2(24, 455)
+	down_button.size = Vector2(90, 70)
+	layer.add_child(down_button)
+	down_button.button_down.connect(func(): steer_input.y = -1.0)
+	down_button.button_up.connect(func(): steer_input.y = 0.0)
 
 func _mat(color: Color) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
