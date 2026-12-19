@@ -30,7 +30,7 @@ var profile_coins := 0
 var profile_xp := 0
 var skin_index := 0
 var last_daily_reward := ""
-var skin_colors := [Color(0.95, 0.12, 0.2), Color(0.12, 0.65, 1.0), Color(0.2, 0.9, 0.42), Color(0.8, 0.25, 1.0), Color(1.0, 0.62, 0.08), Color(0.95, 0.95, 1.0)]
+var skin_colors: Array[Color] = []
 var practice_mode := false
 var paused_game := false
 var wind_level := 1
@@ -40,6 +40,8 @@ var sun_light: DirectionalLight3D
 var sky_material: ProceduralSkyMaterial
 
 func _ready() -> void:
+	for i in range(60):
+		skin_colors.append(Color.from_hsv(float(i) / 60.0, 0.82, 0.98))
 	_build_world()
 	_build_kite()
 	_build_opponent()
@@ -68,7 +70,7 @@ func _process(delta: float) -> void:
 	_process_network_state(delta)
 	_update_remote_kites(delta)
 	if hud:
-		hud.text = "PATANG WARS   •   ROOFTOP TOURNAMENT\nROUND  %d / %d     WINS  %d\nWIND  %d%%     SPEED  %d%%\nCUT  %d%%     RIVAL CUT  %d%%\n%s\nCAMERA  %s  •  Drag / buttons to steer" % [tournament_round, rival_total, tournament_wins, int(abs(wind) * 100.0), int(flight_speed * 100.0), int(cut_progress * 100.0), int(enemy_progress * 100.0), combat_status, "FIRST PERSON" if active_camera == 0 else "THIRD PERSON"]
+		hud.text = "PATANG WARS   •   ROOFTOP TOURNAMENT\nROUND  %d / %d     WINS  %d\nCOINS  %d     XP  %d     KITE  %d/60\nWIND  %d%%     SPEED  %d%%\nCUT  %d%%     RIVAL CUT  %d%%\n%s\nCAMERA  %s  •  Drag / buttons to steer" % [tournament_round, rival_total, tournament_wins, profile_coins, profile_xp, skin_index + 1, int(abs(wind) * 100.0), int(flight_speed * 100.0), int(cut_progress * 100.0), int(enemy_progress * 100.0), combat_status, "FIRST PERSON" if active_camera == 0 else "THIRD PERSON"]
 
 func _simulate_flight(delta: float) -> void:
 	if not is_instance_valid(kite):
@@ -632,7 +634,7 @@ func _build_progression_ui(layer: CanvasLayer) -> void:
 	layer.add_child(reward)
 	reward.pressed.connect(_claim_daily_reward)
 	var skin := Button.new()
-	skin.text = "NEXT KITE SKIN"
+	skin.text = "NEXT KITE COLOR"
 	skin.position = Vector2(24, 270)
 	skin.size = Vector2(170, 48)
 	layer.add_child(skin)
@@ -759,9 +761,9 @@ func _apply_kite_skin() -> void:
 		return
 	var chosen: Color = skin_colors[skin_index]
 	for child in kite.get_children():
-		if child is MeshInstance3D and child.mesh is ArrayMesh:
+		if child is MeshInstance3D:
 			var material := StandardMaterial3D.new()
-			material.albedo_color = chosen
+			material.albedo_color = chosen if child.mesh is ArrayMesh else chosen.darkened(0.55)
 			material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			material.cull_mode = BaseMaterial3D.CULL_DISABLED
 			child.material_override = material
@@ -776,8 +778,6 @@ func _restart_tournament() -> void:
 	opponent.position = Vector3(4.0, 5.8, -9.0)
 	kite.position = kite_home
 	kite_velocity = Vector3.ZERO
-	profile_coins += 10
-	profile_xp += 10
 	_save_profile()
 
 func _mat(color: Color) -> StandardMaterial3D:
