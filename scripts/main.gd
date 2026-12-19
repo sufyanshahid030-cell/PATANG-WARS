@@ -31,6 +31,13 @@ var profile_xp := 0
 var skin_index := 0
 var last_daily_reward := ""
 var skin_colors := [Color(0.95, 0.12, 0.2), Color(0.12, 0.65, 1.0), Color(0.2, 0.9, 0.42), Color(0.8, 0.25, 1.0), Color(1.0, 0.62, 0.08), Color(0.95, 0.95, 1.0)]
+var practice_mode := false
+var paused_game := false
+var wind_level := 1
+var pause_panel: PanelContainer
+var world_environment: WorldEnvironment
+var sun_light: DirectionalLight3D
+var sky_material: ProceduralSkyMaterial
 
 func _ready() -> void:
 	_build_world()
@@ -48,10 +55,15 @@ func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if not OS.has_feature("mobile") else Input.MOUSE_MODE_VISIBLE
 
 func _process(delta: float) -> void:
+	if paused_game:
+		return
 	match_time += delta
-	wind = 0.35 + sin(match_time * 0.55) * 0.2
+	var wind_scale := [0.45, 1.0, 1.65][wind_level]
+	wind = (0.35 + sin(match_time * 0.55) * 0.2) * wind_scale
+	_update_world_lighting()
 	_simulate_flight(delta)
-	_simulate_combat(delta)
+	if not practice_mode:
+		_simulate_combat(delta)
 	_process_voice(delta)
 	_process_network_state(delta)
 	_update_remote_kites(delta)
@@ -172,6 +184,7 @@ func _build_world() -> void:
 	world.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
 	var sky_mat := ProceduralSkyMaterial.new()
+	sky_material = sky_mat
 	sky_mat.sky_top_color = Color(0.12, 0.31, 0.62)
 	sky_mat.sky_horizon_color = Color(0.65, 0.82, 0.96)
 	sky_mat.ground_bottom_color = Color(0.12, 0.16, 0.22)
@@ -182,8 +195,10 @@ func _build_world() -> void:
 	world.ambient_light_color = Color(0.72, 0.79, 0.92)
 	world.ambient_light_energy = 0.8
 	env.environment = world
+	world_environment = env
 	add_child(env)
 	var sun := DirectionalLight3D.new()
+	sun_light = sun
 	sun.rotation_degrees = Vector3(-48, -32, 0)
 	sun.light_energy = 1.25
 	add_child(sun)
@@ -315,6 +330,7 @@ func _build_ui() -> void:
 	down_button.button_up.connect(func(): steer_input.y = 0.0)
 	_build_chat_ui(layer)
 	_build_progression_ui(layer)
+	_build_game_options(layer)
 
 var chat_log: RichTextLabel
 var chat_input: LineEdit
@@ -627,6 +643,78 @@ func _build_progression_ui(layer: CanvasLayer) -> void:
 	restart.size = Vector2(170, 48)
 	layer.add_child(restart)
 	restart.pressed.connect(_restart_tournament)
+
+
+func _build_game_options(layer: CanvasLayer) -> void:
+	var mode_button := Button.new()
+	mode_button.text = "MODE: TOURNAMENT"
+	mode_button.position = Vector2(24, 385)
+	mode_button.size = Vector2(190, 46)
+	layer.add_child(mode_button)
+	mode_button.pressed.connect(func():
+		practice_mode = not practice_mode
+		mode_button.text = "MODE: PRACTICE" if practice_mode else "MODE: TOURNAMENT"
+		combat_status = "FREE FLIGHT PRACTICE" if practice_mode else "TOURNAMENT MODE"
+		opponent.visible = not practice_mode
+	)
+	var wind_button := Button.new()
+	wind_button.text = "WIND: NORMAL"
+	wind_button.position = Vector2(24, 438)
+	wind_button.size = Vector2(190, 46)
+	layer.add_child(wind_button)
+	wind_button.pressed.connect(func():
+		wind_level = (wind_level + 1) % 3
+		wind_button.text = ["WIND: CALM", "WIND: NORMAL", "WIND: STRONG"][wind_level]
+	)
+	var pause_button := Button.new()
+	pause_button.text = "PAUSE"
+	pause_button.position = Vector2(24, 491)
+	pause_button.size = Vector2(190, 46)
+	layer.add_child(pause_button)
+	pause_button.pressed.connect(_toggle_pause)
+	pause_panel = PanelContainer.new()
+	pause_panel.position = Vector2(430, 190)
+	pause_panel.size = Vector2(420, 300)
+	pause_panel.visible = false
+	layer.add_child(pause_panel)
+	var pause_layout := VBoxContainer.new()
+	pause_panel.add_child(pause_layout)
+	var pause_title := Label.new()
+	pause_title.text = "GAME PAUSED"
+	pause_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pause_title.add_theme_font_size_override("font_size", 30)
+	pause_layout.add_child(pause_title)
+	var resume := Button.new()
+	resume.text = "RESUME FLIGHT"
+	resume.custom_minimum_size = Vector2(0, 60)
+	pause_layout.add_child(resume)
+	resume.pressed.connect(_toggle_pause)
+	var restart := Button.new()
+	restart.text = "RESTART TOURNAMENT"
+	restart.custom_minimum_size = Vector2(0, 60)
+	pause_layout.add_child(restart)
+	restart.pressed.connect(func():
+		_restart_tournament()
+		paused_game = false
+		pause_panel.visible = false
+	)
+	var save_note := Label.new()
+	save_note.text = "Progress saves automatically on this device."
+	save_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pause_layout.add_child(save_note)
+
+func _toggle_pause() -> void:
+	paused_game = not paused_game
+	if pause_panel:
+		pause_panel.visible = paused_game
+
+func _update_world_lighting() -> void:
+	if not is_instance_valid(sun_light) or not is_instance_valid(sky_material):
+		return
+	var daylight := 0.58 + 0.42 * sin(match_time * 0.025)
+	sun_light.light_energy = 0.35 + daylight * 1.1
+	sky_material.sky_top_color = Color(0.025, 0.045, 0.13).lerp(Color(0.12, 0.31, 0.62), daylight)
+	sky_material.sky_horizon_color = Color(0.12, 0.1, 0.22).lerp(Color(0.65, 0.82, 0.96), daylight)
 
 func _load_profile() -> void:
 	profile.load("user://profile.cfg")
