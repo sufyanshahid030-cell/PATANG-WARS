@@ -446,8 +446,6 @@ func _update_remote_kites(delta: float) -> void:
 func _process_network_state(delta: float) -> void:
 	if multiplayer.multiplayer_peer == null or multiplayer.multiplayer_peer.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
 		return
-	if multiplayer.multiplayer_peer == null or multiplayer.multiplayer_peer.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
-		return
 	network_tick += delta
 	if network_tick < 0.05:
 		return
@@ -464,6 +462,7 @@ func _process_network_state(delta: float) -> void:
 func _submit_player_state(pos: Vector3, rot: Vector3, is_cutting: bool) -> void:
 	if multiplayer.is_server():
 		var sender := multiplayer.get_remote_sender_id()
+		remote_targets[sender] = {"position": pos, "rotation": rot}
 		_relay_player_state(sender, pos, rot, is_cutting)
 		remote_cut_states[sender] = is_cutting
 		_check_online_duel()
@@ -831,6 +830,7 @@ func _restart_tournament() -> void:
 	cut_progress = 0.0
 	enemy_progress = 0.0
 	round_over = false
+	online_duel_finished = false
 	combat_status = "RIVAL INCOMING"
 	opponent.position = Vector3(4.0, 5.8, -9.0)
 	kite.position = kite_home
