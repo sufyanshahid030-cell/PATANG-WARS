@@ -291,6 +291,64 @@ func _build_ui() -> void:
 	layer.add_child(down_button)
 	down_button.button_down.connect(func(): steer_input.y = -1.0)
 	down_button.button_up.connect(func(): steer_input.y = 0.0)
+	_build_chat_ui(layer)
+
+var chat_log: RichTextLabel
+var chat_input: LineEdit
+var chat_panel: PanelContainer
+
+func _build_chat_ui(layer: CanvasLayer) -> void:
+	var chat_toggle := Button.new()
+	chat_toggle.text = "CHAT"
+	chat_toggle.position = Vector2(1090, 24)
+	chat_toggle.size = Vector2(150, 52)
+	layer.add_child(chat_toggle)
+	chat_panel = PanelContainer.new()
+	chat_panel.position = Vector2(820, 90)
+	chat_panel.size = Vector2(420, 390)
+	chat_panel.visible = false
+	layer.add_child(chat_panel)
+	var layout := VBoxContainer.new()
+	layout.add_theme_constant_override("separation", 8)
+	chat_panel.add_child(layout)
+	var heading := Label.new()
+	heading.text = "PILOT CHAT"
+	heading.add_theme_font_size_override("font_size", 22)
+	layout.add_child(heading)
+	chat_log = RichTextLabel.new()
+	chat_log.custom_minimum_size = Vector2(380, 245)
+	chat_log.bbcode_enabled = true
+	chat_log.text = "[color=sky_blue]System:[/color] Local chat ready. Online room connection is not active yet."
+	layout.add_child(chat_log)
+	chat_input = LineEdit.new()
+	chat_input.placeholder_text = "Type a message..."
+	chat_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	layout.add_child(chat_input)
+	var actions := HBoxContainer.new()
+	layout.add_child(actions)
+	var send_button := Button.new()
+	send_button.text = "SEND"
+	send_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	actions.add_child(send_button)
+	var voice_button := Button.new()
+	voice_button.text = "VOICE: NOT CONNECTED"
+	voice_button.disabled = true
+	voice_button.tooltip_text = "Live voice needs a peer-to-peer room/signalling connection. It is not active in this prototype."
+	voice_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	actions.add_child(voice_button)
+	chat_toggle.pressed.connect(func(): chat_panel.visible = not chat_panel.visible)
+	send_button.pressed.connect(_send_chat_message)
+	chat_input.text_submitted.connect(func(_value: String): _send_chat_message())
+
+func _send_chat_message() -> void:
+	if chat_input == null or chat_log == null:
+		return
+	var message := chat_input.text.strip_edges()
+	if message.is_empty():
+		return
+	chat_log.append_text("\\n[color=light_green]You:[/color] " + message.replace("[", "[​"))
+	chat_input.clear()
+	chat_log.scroll_to_line(chat_log.get_line_count())
 
 func _mat(color: Color) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
