@@ -19,6 +19,9 @@ var cut_progress := 0.0
 var enemy_progress := 0.0
 var round_over := false
 var combat_status := "RIVAL INCOMING"
+var tournament_round := 1
+var tournament_wins := 0
+var rival_total := 3
 
 func _ready() -> void:
 	_build_world()
@@ -34,7 +37,7 @@ func _process(delta: float) -> void:
 	_simulate_flight(delta)
 	_simulate_combat(delta)
 	if hud:
-		hud.text = "PATANG WARS   •   KITE DUEL\nWIND  %d%%     SPEED  %d%%\nCUT  %d%%     RIVAL CUT  %d%%\n%s\nCAMERA  %s  •  Drag / buttons to steer" % [int(abs(wind) * 100.0), int(flight_speed * 100.0), int(cut_progress * 100.0), int(enemy_progress * 100.0), combat_status, "FIRST PERSON" if active_camera == 0 else "THIRD PERSON"]
+		hud.text = "PATANG WARS   •   ROOFTOP TOURNAMENT\nROUND  %d / %d     WINS  %d\nWIND  %d%%     SPEED  %d%%\nCUT  %d%%     RIVAL CUT  %d%%\n%s\nCAMERA  %s  •  Drag / buttons to steer" % [tournament_round, rival_total, tournament_wins, int(abs(wind) * 100.0), int(flight_speed * 100.0), int(cut_progress * 100.0), int(enemy_progress * 100.0), combat_status, "FIRST PERSON" if active_camera == 0 else "THIRD PERSON"]
 
 func _simulate_flight(delta: float) -> void:
 	if not is_instance_valid(kite):
@@ -108,12 +111,13 @@ func _build_opponent() -> void:
 func _simulate_combat(delta: float) -> void:
 	if not is_instance_valid(opponent) or round_over:
 		return
-	var rival_target := kite_home + Vector3(sin(match_time * 0.72) * 3.2, 1.1 + sin(match_time * 1.1) * 1.0, -2.0 + cos(match_time * 0.5) * 2.0)
-	opponent.position = opponent.position.lerp(rival_target, delta * 0.8)
+	var difficulty := 1.0 + float(tournament_round - 1) * 0.22
+	var rival_target := kite_home + Vector3(sin(match_time * (0.72 + difficulty * 0.12)) * (3.2 + difficulty) , 1.1 + sin(match_time * 1.1 * difficulty) * 1.0, -2.0 + cos(match_time * 0.5) * 2.0)
+	opponent.position = opponent.position.lerp(rival_target, delta * (0.8 + float(tournament_round - 1) * 0.18))
 	opponent.rotation = Vector3(sin(match_time) * 0.12, cos(match_time * 0.7) * 0.3, sin(match_time * 1.4) * 0.12)
 	var distance := kite.global_position.distance_to(opponent.global_position)
 	if distance < 2.2 and cutting:
-		cut_progress = minf(cut_progress + delta * 0.42, 1.0)
+		cut_progress = minf(cut_progress + delta * (0.42 - float(tournament_round - 1) * 0.035), 1.0)
 		combat_status = "STRING CLASH! KEEP CLOSE"
 	elif distance < 2.8:
 		cut_progress = maxf(cut_progress - delta * 0.08, 0.0)
@@ -126,11 +130,19 @@ func _simulate_combat(delta: float) -> void:
 	else:
 		enemy_progress = maxf(enemy_progress - delta * 0.035, 0.0)
 	if cut_progress >= 1.0:
-		round_over = true
-		combat_status = "YOU WIN! RIVAL KITE CUT"
+		tournament_wins += 1
+		if tournament_round >= rival_total:
+			round_over = true
+			combat_status = "CHAMPION! TOURNAMENT WON"
+		else:
+			tournament_round += 1
+			cut_progress = 0.0
+			enemy_progress = 0.0
+			opponent.position = Vector3(-4.0 if tournament_round % 2 == 0 else 4.0, 6.0, -10.0)
+			combat_status = "ROUND CLEARED! NEXT RIVAL"
 	elif enemy_progress >= 1.0:
 		round_over = true
-		combat_status = "RIVAL WINS — TRY AGAIN"
+		combat_status = "DEFEAT — TOURNAMENT OVER"
 
 func _build_world() -> void:
 	var env := WorldEnvironment.new()
