@@ -18,7 +18,9 @@ A zero-budget, Android-first 3D kite-fighting game prototype built with Godot 4.
 - Three wind presets: calm, normal and strong
 - Pause menu with resume and tournament restart
 - Automatic day/night lighting and sky-color cycle
-- Local saved coins, XP, daily reward and kite-skin selection
+- Local saved coins, XP and once-per-day reward
+- 60 selectable kite colorways, with unlock costs and saved selection
+- HUD profile display for coins, XP and selected kite color
 
 ## Important multiplayer limits
 
