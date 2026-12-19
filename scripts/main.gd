@@ -64,7 +64,7 @@ func _process(delta: float) -> void:
 	if paused_game:
 		return
 	match_time += delta
-	var wind_scale := [0.45, 1.0, 1.65][wind_level]
+	var wind_scale: float = [0.45, 1.0, 1.65][wind_level]
 	wind = (0.35 + sin(match_time * 0.55) * 0.2) * wind_scale
 	_update_world_lighting()
 	_simulate_flight(delta)
@@ -85,9 +85,9 @@ func _simulate_flight(delta: float) -> void:
 		return
 	var wind_force := Vector3(sin(match_time * 0.7) * wind * 1.1, 0.12 + sin(match_time * 1.3) * 0.16, -0.22)
 	var steering_force := Vector3(steer_input.x * 4.2, steer_input.y * 3.2, 0.0)
-	var lift := Vector3.UP * (0.8 + abs(wind) * 1.1 + maxf(kite_velocity.z * -0.08, -0.25))
+	var lift: Vector3 = Vector3.UP * (0.8 + abs(wind) * 1.1 + maxf(kite_velocity.z * -0.08, -0.25))
 	var tether := (kite_home - kite.position) * 0.42
-	var acceleration := wind_force + steering_force + lift + tether - kite_velocity * 0.72
+	var acceleration: Vector3 = wind_force + steering_force + lift + tether - kite_velocity * 0.72
 	kite_velocity += acceleration * delta
 	kite_velocity = kite_velocity.limit_length(5.0)
 	kite.position += kite_velocity * delta
@@ -543,7 +543,7 @@ func _check_online_duel() -> void:
 		var distance := kite.global_position.distance_to(target.position)
 		var rival_cutting := bool(remote_cut_states.get(peer_id, false))
 		if distance <= 2.2 and (cutting or rival_cutting):
-			var winner_id := multiplayer.get_unique_id() if cutting else peer_id
+			var winner_id: int = multiplayer.get_unique_id() if cutting else int(peer_id)
 			if cutting and rival_cutting:
 				winner_id = multiplayer.get_unique_id() if kite.global_position.distance_to(target.position) < 1.5 else peer_id
 			_online_duel_result.rpc(winner_id)
