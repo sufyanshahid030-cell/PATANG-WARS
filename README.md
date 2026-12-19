@@ -5,7 +5,7 @@ A zero-budget, Android-first 3D kite-fighting game prototype built with Godot 4.
 ## Included in the current prototype
 
 - Procedural 3D rooftop city environment and sky
-- Kite flight with wind, steering, tether response and speed
+- Kite flight with wind, steering, tether response, visible dor line and speed
 - First-person and third-person camera toggle
 - Touch buttons plus mouse/touch-drag steering
 - Three-round rival tournament with win/lose progression
@@ -20,13 +20,14 @@ A zero-budget, Android-first 3D kite-fighting game prototype built with Godot 4.
 - Automatic day/night lighting and sky-color cycle
 - Local saved coins, XP and once-per-day reward
 - 60 selectable kite colorways, with unlock costs and saved selection
+- Host-checked online kite-duel winner result for peer-hosted rooms
 - HUD profile display for coins, XP and selected kite color
 
 ## Important multiplayer limits
 
 This is an early peer-hosted multiplayer implementation, not a production matchmaking service. The host must be reachable by other players. Public internet play may require router UDP port forwarding or a suitable relay/VPN; local Wi-Fi/LAN is the easiest first test. No free always-on relay or dedicated server is included. Voice quality, Android microphone permission/export configuration, and multi-device connectivity still require real-device testing. GitHub Actions validation is not a substitute for that testing.
 
-The game currently has a local AI rival tournament alongside the online room prototype. Online match rules, synchronized combat outcomes, matchmaking, accounts, persistent leaderboards, cosmetics inventory, and anti-cheat are not complete.
+The game currently has a local AI rival tournament and an early host-checked online kite duel. The online duel is a basic peer-hosted prototype, not a competitive authoritative server: latency, simultaneous cuts, reconnects and multi-device fairness need testing. Matchmaking, accounts, persistent leaderboards, team modes, battle royale rules, cosmetics inventory and anti-cheat are not complete.
 
 ## Open in Godot
 
