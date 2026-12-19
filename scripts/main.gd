@@ -22,6 +22,8 @@ var combat_status := "RIVAL INCOMING"
 var tournament_round := 1
 var tournament_wins := 0
 var rival_total := 3
+var remote_kites: Dictionary = {}
+var network_tick := 0.0
 
 func _ready() -> void:
 	_build_world()
@@ -43,6 +45,7 @@ func _process(delta: float) -> void:
 	_simulate_flight(delta)
 	_simulate_combat(delta)
 	_process_voice(delta)
+	_process_network_state(delta)
 	if hud:
 		hud.text = "PATANG WARS   •   ROOFTOP TOURNAMENT\nROUND  %d / %d     WINS  %d\nWIND  %d%%     SPEED  %d%%\nCUT  %d%%     RIVAL CUT  %d%%\n%s\nCAMERA  %s  •  Drag / buttons to steer" % [tournament_round, rival_total, tournament_wins, int(abs(wind) * 100.0), int(flight_speed * 100.0), int(cut_progress * 100.0), int(enemy_progress * 100.0), combat_status, "FIRST PERSON" if active_camera == 0 else "THIRD PERSON"]
 
@@ -393,6 +396,50 @@ func _send_chat_message() -> void:
 	chat_input.clear()
 	chat_log.scroll_to_line(chat_log.get_line_count())
 
+
+func _process_network_state(delta: float) -> void:
+	if multiplayer.multiplayer_peer == null or multiplayer.multiplayer_peer.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
+		return
+	network_tick += delta
+	if network_tick < 0.05:
+		return
+	network_tick = 0.0
+	var pos := kite.global_position
+	var rot := kite.global_rotation
+	if multiplayer.is_server():
+		_relay_player_state(multiplayer.get_unique_id(), pos, rot)
+	else:
+		_submit_player_state.rpc_id(1, pos, rot)
+
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func _submit_player_state(pos: Vector3, rot: Vector3) -> void:
+	if multiplayer.is_server():
+		_relay_player_state(multiplayer.get_remote_sender_id(), pos, rot)
+
+func _relay_player_state(sender: int, pos: Vector3, rot: Vector3) -> void:
+	for peer_id in multiplayer.get_peers():
+		if peer_id != sender:
+			_receive_player_state.rpc_id(peer_id, sender, pos, rot)
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _receive_player_state(sender: int, pos: Vector3, rot: Vector3) -> void:
+	if not remote_kites.has(sender):
+		var remote := MeshInstance3D.new()
+		var mesh := SphereMesh.new()
+		mesh.radius = 0.38
+		mesh.height = 0.76
+		remote.mesh = mesh
+		var material := StandardMaterial3D.new()
+		material.albedo_color = Color(0.1, 0.95, 0.85)
+		material.emission_enabled = true
+		material.emission = Color(0.05, 0.55, 0.5)
+		remote.material_override = material
+		add_child(remote)
+		remote_kites[sender] = remote
+	var remote_kite: MeshInstance3D = remote_kites[sender]
+	remote_kite.global_position = pos
+	remote_kite.global_rotation = rot
+
 func _host_room() -> void:
 	var peer := ENetMultiplayerPeer.new()
 	var error := peer.create_server(GAME_PORT, 16)
@@ -422,6 +469,9 @@ func _on_peer_connected(id: int) -> void:
 
 func _on_peer_disconnected(id: int) -> void:
 	_append_chat("System", "Player " + str(id) + " left.")
+	if remote_kites.has(id):
+		remote_kites[id].queue_free()
+		remote_kites.erase(id)
 
 @rpc("any_peer", "call_remote", "reliable")
 func _submit_chat(message: String) -> void:
