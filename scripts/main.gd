@@ -23,6 +23,7 @@ var tournament_round := 1
 var tournament_wins := 0
 var rival_total := 3
 var remote_kites: Dictionary = {}
+var remote_targets: Dictionary = {}
 var network_tick := 0.0
 
 func _ready() -> void:
@@ -46,6 +47,7 @@ func _process(delta: float) -> void:
 	_simulate_combat(delta)
 	_process_voice(delta)
 	_process_network_state(delta)
+	_update_remote_kites(delta)
 	if hud:
 		hud.text = "PATANG WARS   •   ROOFTOP TOURNAMENT\nROUND  %d / %d     WINS  %d\nWIND  %d%%     SPEED  %d%%\nCUT  %d%%     RIVAL CUT  %d%%\n%s\nCAMERA  %s  •  Drag / buttons to steer" % [tournament_round, rival_total, tournament_wins, int(abs(wind) * 100.0), int(flight_speed * 100.0), int(cut_progress * 100.0), int(enemy_progress * 100.0), combat_status, "FIRST PERSON" if active_camera == 0 else "THIRD PERSON"]
 
@@ -383,7 +385,7 @@ func _build_chat_ui(layer: CanvasLayer) -> void:
 func _send_chat_message() -> void:
 	if chat_input == null or chat_log == null:
 		return
-	var message := chat_input.text.strip_edges()
+	var message := chat_input.text.strip_edges().substr(0, 180)
 	if message.is_empty():
 		return
 	if multiplayer.multiplayer_peer != null and multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
@@ -396,6 +398,16 @@ func _send_chat_message() -> void:
 	chat_input.clear()
 	chat_log.scroll_to_line(chat_log.get_line_count())
 
+
+
+func _update_remote_kites(delta: float) -> void:
+	for peer_id in remote_kites.keys():
+		if not remote_targets.has(peer_id):
+			continue
+		var remote: Node3D = remote_kites[peer_id]
+		var target: Dictionary = remote_targets[peer_id]
+		remote.global_position = remote.global_position.lerp(target.position, minf(delta * 12.0, 1.0))
+		remote.global_rotation = remote.global_rotation.lerp(target.rotation, minf(delta * 12.0, 1.0))
 
 func _process_network_state(delta: float) -> void:
 	if multiplayer.multiplayer_peer == null or multiplayer.multiplayer_peer.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
@@ -453,8 +465,7 @@ func _receive_player_state(sender: int, pos: Vector3, rot: Vector3) -> void:
 		add_child(remote)
 		remote_kites[sender] = remote
 	var remote_kite: Node3D = remote_kites[sender]
-	remote_kite.global_position = pos
-	remote_kite.global_rotation = rot
+	remote_targets[sender] = {"position": pos, "rotation": rot}
 
 func _host_room() -> void:
 	var peer := ENetMultiplayerPeer.new()
@@ -488,10 +499,12 @@ func _on_peer_disconnected(id: int) -> void:
 	if remote_kites.has(id):
 		remote_kites[id].queue_free()
 		remote_kites.erase(id)
+	if remote_targets.has(id):
+		remote_targets.erase(id)
 
 @rpc("any_peer", "call_remote", "reliable")
 func _submit_chat(message: String) -> void:
-	if not multiplayer.is_server():
+	if not multiplayer.is_server() or message.length() > 180:
 		return
 	var sender := multiplayer.get_remote_sender_id()
 	_broadcast_chat(sender, message)
