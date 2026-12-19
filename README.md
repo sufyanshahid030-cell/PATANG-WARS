@@ -12,7 +12,8 @@ A zero-budget, Android-first 3D kite-fighting game prototype built with Godot 4.
 - Room host/join using ENet and direct host IP on UDP port 24567
 - Multiplayer text chat
 - Microphone capture and relayed live voice packets
-- Networked player-kite position updates
+- Networked player-kite position updates with client-side interpolation
+- Basic chat message length limit
 
 ## Important multiplayer limits
 
