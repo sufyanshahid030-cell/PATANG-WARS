@@ -1,0 +1,23 @@
+name: Godot Project Validation
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Validate Godot project
+        uses: firebelley/godot-export@v6
+        with:
+          godot-version: 4.4.1
+          export-templates: false
+          cache: true
+          preset: Linux
+          export: false
