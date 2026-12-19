@@ -14,6 +14,11 @@ A zero-budget, Android-first 3D kite-fighting game prototype built with Godot 4.
 - Microphone capture and relayed live voice packets
 - Networked player-kite position updates with client-side interpolation
 - Basic chat message length limit
+- Offline free-flight practice mode and tournament mode switch
+- Three wind presets: calm, normal and strong
+- Pause menu with resume and tournament restart
+- Automatic day/night lighting and sky-color cycle
+- Local saved coins, XP, daily reward and kite-skin selection
 
 ## Important multiplayer limits
 
