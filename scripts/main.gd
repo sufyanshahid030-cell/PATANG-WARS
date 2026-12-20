@@ -718,6 +718,79 @@ func _switch_camera() -> void:
 	camera_fp.current = active_camera == 0
 	camera_tp.current = active_camera == 1
 
+
+func _build_first_person_rig() -> void:
+	first_person_rig = Node3D.new()
+	first_person_rig.name = "FirstPersonHandsAndCharkhi"
+	camera_fp.add_child(first_person_rig)
+	var sleeve_mat := _mat(Color(0.12, 0.20, 0.31))
+	var skin_mat := _mat(Color(0.48, 0.29, 0.19))
+	var cuff_mat := _mat(Color(0.76, 0.67, 0.48))
+	for side in [-1.0, 1.0]:
+		var sleeve := MeshInstance3D.new()
+		var sleeve_mesh := CylinderMesh.new()
+		sleeve_mesh.top_radius = 0.12
+		sleeve_mesh.bottom_radius = 0.19
+		sleeve_mesh.height = 0.68
+		sleeve.mesh = sleeve_mesh
+		sleeve.position = Vector3(side * 0.55, -0.63, -1.05)
+		sleeve.rotation.z = side * deg_to_rad(58.0)
+		sleeve.material_override = sleeve_mat
+		first_person_rig.add_child(sleeve)
+		var hand := MeshInstance3D.new()
+		var hand_mesh := SphereMesh.new()
+		hand_mesh.radius = 0.145
+		hand_mesh.height = 0.22
+		hand.mesh = hand_mesh
+		hand.position = sleeve.position + Vector3(-side * 0.28, 0.40, -0.08)
+		hand.scale = Vector3(1.0, 0.72, 0.78)
+		hand.material_override = skin_mat
+		first_person_rig.add_child(hand)
+		var cuff := MeshInstance3D.new()
+		var cuff_mesh := CylinderMesh.new()
+		cuff_mesh.top_radius = 0.13
+		cuff_mesh.bottom_radius = 0.13
+		cuff_mesh.height = 0.12
+		cuff.mesh = cuff_mesh
+		cuff.position = sleeve.position + Vector3(-side * 0.15, 0.23, -0.015)
+		cuff.rotation.z = sleeve.rotation.z
+		cuff.material_override = cuff_mat
+		first_person_rig.add_child(cuff)
+	spool_root = Node3D.new()
+	spool_root.position = Vector3(0.48, -0.48, -1.28)
+	spool_root.rotation = Vector3(deg_to_rad(18.0), deg_to_rad(-18.0), deg_to_rad(-18.0))
+	first_person_rig.add_child(spool_root)
+	var spool := MeshInstance3D.new()
+	var spool_mesh := CylinderMesh.new()
+	spool_mesh.top_radius = 0.28
+	spool_mesh.bottom_radius = 0.28
+	spool_mesh.height = 0.34
+	spool.mesh = spool_mesh
+	spool.rotation.x = deg_to_rad(90.0)
+	spool.material_override = _mat(Color(0.43, 0.25, 0.12))
+	spool_root.add_child(spool)
+	for side in [-1.0, 1.0]:
+		var flange := MeshInstance3D.new()
+		var flange_mesh := CylinderMesh.new()
+		flange_mesh.top_radius = 0.39
+		flange_mesh.bottom_radius = 0.39
+		flange_mesh.height = 0.055
+		flange.mesh = flange_mesh
+		flange.rotation.x = deg_to_rad(90.0)
+		flange.position.z = side * 0.19
+		flange.material_override = _mat(Color(0.62, 0.39, 0.20))
+		spool_root.add_child(flange)
+	for turn in range(13):
+		var thread := MeshInstance3D.new()
+		var thread_mesh := TorusMesh.new()
+		thread_mesh.inner_radius = 0.265
+		thread_mesh.outer_radius = 0.275
+		thread.mesh = thread_mesh
+		thread.position.z = -0.15 + float(turn) * 0.025
+		thread.rotation.x = deg_to_rad(90.0)
+		thread.material_override = _mat(Color(0.86, 0.79, 0.62))
+		spool_root.add_child(thread)
+
 func _build_ui() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
