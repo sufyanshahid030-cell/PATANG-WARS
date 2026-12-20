@@ -47,6 +47,8 @@ var result_title: Label
 var cut_bar: ProgressBar
 var rival_bar: ProgressBar
 var player_level_label: Label
+var flight_sensitivity := 1.0
+var master_volume := 0.8
 var practice_mode := false
 var paused_game := false
 var wind_level := 1
@@ -140,10 +142,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _steer(relative: Vector2) -> void:
-	yaw -= relative.x * 0.003
-	pitch = clampf(pitch - relative.y * 0.002, -0.55, 0.45)
-	steer_input.x = clampf(-relative.x * 0.012, -1.0, 1.0)
-	steer_input.y = clampf(-relative.y * 0.012, -1.0, 1.0)
+	yaw -= relative.x * 0.003 * flight_sensitivity
+	pitch = clampf(pitch - relative.y * 0.002 * flight_sensitivity, -0.55, 0.45)
+	steer_input.x = clampf(-relative.x * 0.012 * flight_sensitivity, -1.0, 1.0)
+	steer_input.y = clampf(-relative.y * 0.012 * flight_sensitivity, -1.0, 1.0)
 	if camera_fp:
 		camera_fp.rotation = Vector3(pitch, yaw, 0.0)
 
@@ -801,9 +803,9 @@ func _build_ui() -> void:
 	pause.pressed.connect(_toggle_pause)
 	pause_panel = PanelContainer.new()
 	pause_panel.anchor_left = 0.14
-	pause_panel.anchor_top = 0.34
+	pause_panel.anchor_top = 0.25
 	pause_panel.anchor_right = 0.86
-	pause_panel.anchor_bottom = 0.62
+	pause_panel.anchor_bottom = 0.75
 	pause_panel.visible = false
 	pause_panel.add_theme_stylebox_override("panel", _hud_style(Color(0.025, 0.07, 0.14, 0.97), Color(0.3, 0.7, 1.0, 1.0)))
 	root.add_child(pause_panel)
@@ -828,6 +830,40 @@ func _build_ui() -> void:
 		_restart_tournament()
 		paused_game = false
 		pause_panel.visible = false
+	)
+
+	var sensitivity_title := Label.new()
+	sensitivity_title.text = "FLIGHT SENSITIVITY"
+	sensitivity_title.add_theme_font_size_override("font_size", 13)
+	pause_layout.add_child(sensitivity_title)
+	var sensitivity_slider := HSlider.new()
+	sensitivity_slider.min_value = 0.5
+	sensitivity_slider.max_value = 2.0
+	sensitivity_slider.step = 0.1
+	sensitivity_slider.value = flight_sensitivity
+	sensitivity_slider.custom_minimum_size = Vector2(0, 28)
+	pause_layout.add_child(sensitivity_slider)
+	sensitivity_slider.value_changed.connect(func(value: float):
+		flight_sensitivity = value
+		_save_profile()
+	)
+	var volume_title := Label.new()
+	volume_title.text = "MASTER VOLUME"
+	volume_title.add_theme_font_size_override("font_size", 13)
+	pause_layout.add_child(volume_title)
+	var volume_slider := HSlider.new()
+	volume_slider.min_value = 0.0
+	volume_slider.max_value = 1.0
+	volume_slider.step = 0.05
+	volume_slider.value = master_volume
+	volume_slider.custom_minimum_size = Vector2(0, 28)
+	pause_layout.add_child(volume_slider)
+	volume_slider.value_changed.connect(func(value: float):
+		master_volume = value
+		var bus := AudioServer.get_bus_index("Master")
+		if bus >= 0:
+			AudioServer.set_bus_volume_linear(bus, master_volume)
+		_save_profile()
 	)
 
 	_build_inventory_ui(root)
@@ -959,7 +995,7 @@ func _hud_style(fill: Color, border_color: Color) -> StyleBoxFlat:
 func _update_joystick(pos: Vector2, size: Vector2) -> void:
 	var center := size * 0.5
 	var half := maxf(minf(size.x, size.y) * 0.42, 1.0)
-	steer_input = Vector2((pos.x - center.x) / half, -(pos.y - center.y) / half).limit_length(1.0)
+	steer_input = (Vector2((pos.x - center.x) / half, -(pos.y - center.y) / half) * flight_sensitivity).limit_length(1.0)
 
 
 var chat_log: RichTextLabel
@@ -1410,6 +1446,11 @@ func _load_profile() -> void:
 	profile_xp = int(profile.get_value("player", "xp", 0))
 	skin_index = int(profile.get_value("player", "skin", 0)) % skin_colors.size()
 	last_daily_reward = str(profile.get_value("player", "daily_date", ""))
+	flight_sensitivity = float(profile.get_value("settings", "sensitivity", 1.0))
+	master_volume = float(profile.get_value("settings", "volume", 0.8))
+	var master_bus := AudioServer.get_bus_index("Master")
+	if master_bus >= 0:
+		AudioServer.set_bus_volume_linear(master_bus, master_volume)
 	_apply_kite_skin()
 	_refresh_inventory()
 
@@ -1419,6 +1460,8 @@ func _save_profile() -> void:
 	profile.set_value("player", "xp", profile_xp)
 	profile.set_value("player", "skin", skin_index)
 	profile.set_value("player", "daily_date", last_daily_reward)
+	profile.set_value("settings", "sensitivity", flight_sensitivity)
+	profile.set_value("settings", "volume", master_volume)
 	profile.save("user://profile.cfg")
 
 func _claim_daily_reward() -> void:
