@@ -253,6 +253,7 @@ func _build_world() -> void:
 			var center := Vector3(float(x) * 10.2, h * 0.5 - 0.25, float(z) * 10.0 - 25.0)
 			var plaster := [Color(0.66, 0.48, 0.39), Color(0.75, 0.61, 0.49), Color(0.57, 0.48, 0.43), Color(0.79, 0.68, 0.56)][seed % 4]
 			_add_textured_building(center, Vector3(w, h, d), plaster)
+			_add_rooftop_life(center, h, w, d, seed)
 			_add_visual_box(center + Vector3(0, h * 0.5 + 0.12, 0), Vector3(w + 0.25, 0.24, d + 0.25), plaster.darkened(0.2))
 			for floor in range(maxi(1, int(h / 2.7))):
 				for col in range(2):
@@ -372,6 +373,64 @@ func _add_antenna(pos: Vector3) -> void:
 	pole.material_override = _mat(Color(0.22, 0.23, 0.24))
 	add_child(pole)
 	_add_visual_box(pos + Vector3(0, 2.7, 0), Vector3(1.4, 0.06, 0.06), Color(0.18, 0.19, 0.2))
+
+func _add_rooftop_life(center: Vector3, height: float, width: float, depth: float, seed: int) -> void:
+	var roof_y := center.y + height * 0.5 + 0.16
+	# Small rooftop utility room with a weathered concrete cap.
+	var room_size := Vector3(1.7, 1.45, 1.5)
+	var room_pos := Vector3(center.x - width * 0.23, roof_y + 0.72, center.z - depth * 0.20)
+	_add_visual_box(room_pos, room_size, Color(0.66, 0.53, 0.43))
+	_add_visual_box(room_pos + Vector3(0, 0.76, 0), Vector3(1.85, 0.12, 1.65), Color(0.43, 0.35, 0.30))
+	_add_visual_box(room_pos + Vector3(0, -0.05, 0.77), Vector3(0.52, 0.92, 0.035), Color(0.20, 0.25, 0.28))
+	# Air-conditioning condenser with visible grille slats.
+	var ac_pos := Vector3(center.x + width * 0.25, roof_y + 0.38, center.z + depth * 0.24)
+	_add_visual_box(ac_pos, Vector3(1.05, 0.72, 0.62), Color(0.72, 0.73, 0.69))
+	for slat in range(5):
+		_add_visual_box(ac_pos + Vector3(0, -0.25 + float(slat) * 0.12, 0.33), Vector3(0.72, 0.035, 0.025), Color(0.24, 0.29, 0.31))
+	# Tilted solar panels on metal stands.
+	if seed % 2 == 0:
+		var solar := _add_visual_box(Vector3(center.x + width * 0.22, roof_y + 0.78, center.z - depth * 0.27), Vector3(1.65, 0.08, 1.05), Color(0.035, 0.11, 0.20))
+		solar.rotation.x = deg_to_rad(-18.0)
+		solar.rotation.y = deg_to_rad(float(seed % 4) * 9.0)
+		for line in range(3):
+			var grid_line := _add_visual_box(solar.position + Vector3(-0.52 + float(line) * 0.52, 0.055, 0), Vector3(0.025, 0.018, 0.92), Color(0.34, 0.63, 0.76))
+			grid_line.rotation = solar.rotation
+	# Satellite dish and a thin support mast.
+	if seed % 3 == 0:
+		var mast := MeshInstance3D.new()
+		var mast_mesh := CylinderMesh.new()
+		mast_mesh.top_radius = 0.025
+		mast_mesh.bottom_radius = 0.035
+		mast_mesh.height = 1.0
+		mast.mesh = mast_mesh
+		mast.position = Vector3(center.x - width * 0.28, roof_y + 0.5, center.z + depth * 0.27)
+		mast.material_override = _mat(Color(0.34, 0.37, 0.38))
+		add_child(mast)
+		var dish := MeshInstance3D.new()
+		var dish_mesh := SphereMesh.new()
+		dish_mesh.radius = 0.62
+		dish_mesh.height = 0.18
+		dish.mesh = dish_mesh
+		dish.position = mast.position + Vector3(0, 0.55, 0)
+		dish.rotation_degrees = Vector3(-35, 0, 0)
+		dish.material_override = _mat(Color(0.67, 0.69, 0.68))
+		add_child(dish)
+	# Clothesline and fabric sheets add lived-in rooftop character.
+	if seed % 4 == 1:
+		for side in [-1.0, 1.0]:
+			var pole := MeshInstance3D.new()
+			var pole_mesh := CylinderMesh.new()
+			pole_mesh.top_radius = 0.025
+			pole_mesh.bottom_radius = 0.04
+			pole_mesh.height = 1.8
+			pole.mesh = pole_mesh
+			pole.position = Vector3(center.x + side * 1.45, roof_y + 0.9, center.z - 0.4)
+			pole.material_override = _mat(Color(0.27, 0.25, 0.22))
+			add_child(pole)
+		_add_visual_box(Vector3(center.x, roof_y + 1.35, center.z - 0.4), Vector3(2.9, 0.025, 0.025), Color(0.24, 0.22, 0.20))
+		for cloth in range(3):
+			var fabric := _add_visual_box(Vector3(center.x - 0.75 + float(cloth) * 0.72, roof_y + 0.85, center.z - 0.4), Vector3(0.58, 0.95, 0.045), [Color(0.62, 0.22, 0.18), Color(0.20, 0.39, 0.55), Color(0.78, 0.67, 0.48)][cloth])
+			fabric.rotation.z = sin(float(cloth) * 1.3) * 0.08
 
 func _add_box(pos: Vector3, size: Vector3, color: Color) -> void:
 	var body := StaticBody3D.new()
