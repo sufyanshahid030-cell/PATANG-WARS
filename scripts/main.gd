@@ -395,63 +395,104 @@ func _make_diamond_kite(top_color: Color, right_color: Color, bottom_color: Colo
 	var model := Node3D.new()
 	var points := [Vector3(0, 1.65, 0), Vector3(1.08, 0, 0), Vector3(0, -1.65, 0), Vector3(-1.08, 0, 0)]
 	var colors := [top_color, right_color, bottom_color, left_color]
+	# Slightly cambered fabric panels, each with its own UVs and color.
 	for i in range(4):
-		var mesh := ArrayMesh.new()
+		var p0: Vector3 = points[i]
+		var p1: Vector3 = points[(i + 1) % 4]
+		var center := Vector3(0, 0, -0.20)
+		var vertices := PackedVector3Array([p0, p1, center])
+		var indices := PackedInt32Array([0, 1, 2])
+		var uvs := PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(0.5, 1)])
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
-		arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([points[i], points[(i + 1) % 4], Vector3(0, 0, -0.25)])
-		arrays[Mesh.ARRAY_COLOR] = PackedColorArray([colors[i].lightened(0.08), colors[(i + 1) % 4].darkened(0.08), colors[i].darkened(0.12)])
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		arrays[Mesh.ARRAY_VERTEX] = vertices
+		arrays[Mesh.ARRAY_INDEX] = indices
+		arrays[Mesh.ARRAY_TEX_UV] = uvs
+		var panel_mesh := ArrayMesh.new()
+		panel_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		var panel := MeshInstance3D.new()
-		panel.mesh = mesh
-		var material := StandardMaterial3D.new()
-		material.vertex_color_use_as_albedo = true
-		material.roughness = 0.78
-		material.cull_mode = BaseMaterial3D.CULL_DISABLED
-		panel.material_override = material
+		panel.mesh = panel_mesh
+		var fabric_shader := Shader.new()
+		fabric_shader.code = """
+shader_type spatial;
+render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
+uniform vec4 fabric_color : source_color = vec4(0.8, 0.2, 0.2, 1.0);
+uniform float panel_id = 0.0;
+void fragment() {
+	vec2 uv = UV;
+	float weave_a = sin(uv.x * 210.0) * 0.025;
+	float weave_b = sin(uv.y * 260.0) * 0.022;
+	float grain = sin(uv.x * 31.0 + uv.y * 19.0) * 0.045;
+	float edge = smoothstep(0.0, 0.08, uv.x) * smoothstep(0.0, 0.08, 1.0 - uv.x);
+	float center_glow = 1.0 - smoothstep(0.0, 0.8, distance(uv, vec2(0.5, 0.48)));
+	vec3 base = fabric_color.rgb * (0.91 + weave_a + weave_b + grain);
+	vec3 accent = mix(vec3(0.95, 0.83, 0.55), vec3(0.94, 0.96, 1.0), panel_id);
+	float stripe = 1.0 - smoothstep(0.035, 0.055, abs(uv.x - 0.5));
+	float motif = smoothstep(0.42, 0.48, abs(sin(uv.x * 18.0 + panel_id) * cos(uv.y * 12.0)));
+	base = mix(base, accent * fabric_color.rgb * 0.72, stripe * 0.22);
+	base += accent * center_glow * motif * 0.045;
+	ALBEDO = base * (0.88 + edge * 0.12);
+	ROUGHNESS = 0.78;
+	SPECULAR = 0.22;
+}
+"""
+		var fabric := ShaderMaterial.new()
+		fabric.shader = fabric_shader
+		fabric.set_shader_parameter("fabric_color", colors[i])
+		fabric.set_shader_parameter("panel_id", float(i) / 4.0)
+		panel.material_override = fabric
 		model.add_child(panel)
+	# Bamboo perimeter and central spars.
 	for i in range(4):
 		var rod := MeshInstance3D.new()
 		var beam := CylinderMesh.new()
-		beam.top_radius = 0.025
-		beam.bottom_radius = 0.025
+		beam.top_radius = 0.026
+		beam.bottom_radius = 0.035
 		beam.height = points[i].distance_to(points[(i + 1) % 4])
 		rod.mesh = beam
 		rod.position = (points[i] + points[(i + 1) % 4]) * 0.5
 		var edge := points[(i + 1) % 4] - points[i]
 		rod.rotation.z = atan2(-edge.x, edge.y)
-		rod.material_override = _mat(Color(0.31, 0.20, 0.12))
+		rod.material_override = _mat(Color(0.36, 0.23, 0.12))
 		model.add_child(rod)
 	var spine := MeshInstance3D.new()
 	var spine_mesh := CylinderMesh.new()
-	spine_mesh.top_radius = 0.025
-	spine_mesh.bottom_radius = 0.025
-	spine_mesh.height = 3.25
+	spine_mesh.top_radius = 0.027
+	spine_mesh.bottom_radius = 0.035
+	spine_mesh.height = 3.3
 	spine.mesh = spine_mesh
-	spine.material_override = _mat(Color(0.28, 0.18, 0.11))
+	spine.material_override = _mat(Color(0.34, 0.22, 0.12))
 	model.add_child(spine)
 	var cross := MeshInstance3D.new()
 	var cross_mesh := CylinderMesh.new()
-	cross_mesh.top_radius = 0.022
-	cross_mesh.bottom_radius = 0.022
+	cross_mesh.top_radius = 0.024
+	cross_mesh.bottom_radius = 0.03
 	cross_mesh.height = 2.12
 	cross.mesh = cross_mesh
 	cross.rotation.z = PI * 0.5
-	cross.material_override = _mat(Color(0.28, 0.18, 0.11))
+	cross.material_override = _mat(Color(0.34, 0.22, 0.12))
 	model.add_child(cross)
+	var tie := MeshInstance3D.new()
+	var tie_mesh := SphereMesh.new()
+	tie_mesh.radius = 0.075
+	tie_mesh.height = 0.12
+	tie.mesh = tie_mesh
+	tie.material_override = _mat(Color(0.93, 0.82, 0.53))
+	model.add_child(tie)
+	# Cloth tail with alternating fabric ribbons.
 	var tail_root := Node3D.new()
-	tail_root.position = Vector3(0, -1.55, 0.04)
+	tail_root.position = Vector3(0, -1.55, 0.05)
 	model.add_child(tail_root)
-	for i in range(8):
+	for i in range(10):
 		var ribbon := MeshInstance3D.new()
 		var ribbon_mesh := BoxMesh.new()
-		ribbon_mesh.size = Vector3(0.19, 0.38, 0.035)
+		ribbon_mesh.size = Vector3(0.22, 0.34, 0.045)
 		ribbon.mesh = ribbon_mesh
-		ribbon.position = Vector3(sin(float(i) * 0.8) * 0.18, -0.24 - float(i) * 0.35, sin(float(i) * 0.9) * 0.12)
-		ribbon.rotation.z = sin(float(i) * 0.7) * 0.3
+		ribbon.position = Vector3(sin(float(i) * 0.8) * 0.18, -0.22 - float(i) * 0.32, sin(float(i) * 0.9) * 0.12)
+		ribbon.rotation.z = sin(float(i) * 0.7) * 0.32
 		var ribbon_mat := StandardMaterial3D.new()
-		ribbon_mat.albedo_color = [top_color, right_color, bottom_color, left_color][i % 4]
-		ribbon_mat.roughness = 0.8
+		ribbon_mat.albedo_color = colors[i % 4].lightened(0.12)
+		ribbon_mat.roughness = 0.82
 		ribbon.material_override = ribbon_mat
 		tail_root.add_child(ribbon)
 	return model
