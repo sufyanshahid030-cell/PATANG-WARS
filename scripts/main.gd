@@ -110,23 +110,31 @@ func _process(delta: float) -> void:
 func _simulate_flight(delta: float) -> void:
 	if not is_instance_valid(kite):
 		return
-	var wind_force := Vector3(sin(match_time * 0.7) * wind * 1.1, 0.12 + sin(match_time * 1.3) * 0.16, -0.22)
+	# Gusting wind and damped aerodynamic response make the kite feel less linear.
+	var gust := sin(match_time * 2.1) * 0.18 + sin(match_time * 4.7 + 1.2) * 0.07
+	var crosswind := sin(match_time * 0.7) * wind * 1.1 + gust
+	var wind_force := Vector3(crosswind, 0.12 + sin(match_time * 1.3) * 0.16 + gust * 0.22, -0.22)
 	var steering_force := Vector3(steer_input.x * 4.2, steer_input.y * 3.2, 0.0)
-	var lift: Vector3 = Vector3.UP * (0.8 + abs(wind) * 1.1 + (1.25 if pulling else 0.0) + maxf(kite_velocity.z * -0.08, -0.25))
-	var tether := (kite_home - kite.position) * 0.42
-	var acceleration: Vector3 = wind_force + steering_force + lift + tether - kite_velocity * 0.72
+	var airspeed := kite_velocity.length()
+	var lift_strength := 0.8 + abs(wind) * 1.1 + (1.25 if pulling else 0.0) + maxf(kite_velocity.z * -0.08, -0.25)
+	var lift: Vector3 = Vector3.UP * lift_strength
+	var tether := (kite_home - kite.position) * (0.42 + airspeed * 0.025)
+	var aerodynamic_drag := kite_velocity * (0.58 + airspeed * 0.055)
+	var acceleration: Vector3 = wind_force + steering_force + lift + tether - aerodynamic_drag
 	kite_velocity += acceleration * delta
-	kite_velocity = kite_velocity.limit_length(5.0)
+	kite_velocity = kite_velocity.limit_length(5.8)
 	kite.position += kite_velocity * delta
 	kite.position.y = clampf(kite.position.y, 2.8, 10.5)
 	kite.position.x = clampf(kite.position.x, -9.0, 9.0)
 	kite.position.z = clampf(kite.position.z, -13.0, -3.5)
-	flight_speed = kite_velocity.length() / 5.0
-	kite.rotation = Vector3(-0.12 + kite_velocity.y * 0.045, yaw * 0.18 + kite_velocity.x * 0.08, -kite_velocity.x * 0.11 + cos(match_time * 2.0) * 0.035)
+	flight_speed = kite_velocity.length() / 5.8
+	var bank := clampf(-kite_velocity.x * 0.13 - steer_input.x * 0.12, -0.48, 0.48)
+	var pitch_angle := clampf(-0.12 + kite_velocity.y * 0.055 - steer_input.y * 0.08, -0.42, 0.36)
+	kite.rotation = Vector3(pitch_angle, yaw * 0.18 + kite_velocity.x * 0.08, bank + cos(match_time * 2.0) * 0.035)
 	var tail := kite.get_node_or_null("Tail")
 	if tail:
-		tail.rotation.z = sin(match_time * 5.2) * 0.12 + kite_velocity.x * 0.035
-		tail.rotation.x = cos(match_time * 3.7) * 0.07
+		tail.rotation.z = sin(match_time * 5.2) * 0.12 + kite_velocity.x * 0.045 + gust * 0.12
+		tail.rotation.x = cos(match_time * 3.7) * 0.07 + kite_velocity.y * 0.018
 	if active_camera == 1 and camera_tp:
 		camera_tp.position = camera_tp.position.lerp(Vector3(kite.position.x * 0.22, 7.5 + kite.position.y * 0.12, 13.0), delta * 2.0)
 		camera_tp.look_at(kite.position + Vector3(0, 0.2, -1.0))
