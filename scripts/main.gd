@@ -42,6 +42,8 @@ var inventory_overlay: Control
 var inventory_count_label: Label
 var inventory_coins_label: Label
 var inventory_cards: Array[Button] = []
+var result_panel: PanelContainer
+var result_title: Label
 var practice_mode := false
 var paused_game := false
 var wind_level := 1
@@ -71,6 +73,10 @@ func _process(delta: float) -> void:
 	if paused_game:
 		return
 	match_time += delta
+	if not practice_mode and not round_over and match_time >= 180.0:
+		round_over = true
+		combat_status = "TIME UP — ROUND LOST"
+		_show_result(false)
 	var wind_scale: float = [0.45, 1.0, 1.65][wind_level]
 	wind = (0.35 + sin(match_time * 0.55) * 0.2) * wind_scale
 	_update_world_lighting()
@@ -85,7 +91,7 @@ func _process(delta: float) -> void:
 	_process_network_state(delta)
 	_update_remote_kites(delta)
 	if hud:
-		hud.text = "WIND  %d km/h     •     %s     •     CUT %d%%" % [int(abs(wind) * 28.0 + 8.0), combat_status, int(cut_progress * 100.0)]
+		hud.text = "WIND %d km/h  •  %s  •  CUT %d%%  •  XP %d" % [int(abs(wind) * 28.0 + 8.0), combat_status, int(cut_progress * 100.0), profile_xp]
 		if time_label:
 			var remaining := maxi(0, 180 - int(match_time))
 			time_label.text = "%d:%02d" % [remaining / 60, remaining % 60]
@@ -170,6 +176,7 @@ func _simulate_combat(delta: float) -> void:
 		if tournament_round >= rival_total:
 			round_over = true
 			combat_status = "CHAMPION! TOURNAMENT WON"
+			_show_result(true)
 		else:
 			tournament_round += 1
 			cut_progress = 0.0
@@ -179,6 +186,7 @@ func _simulate_combat(delta: float) -> void:
 	elif enemy_progress >= 1.0:
 		round_over = true
 		combat_status = "DEFEAT — TOURNAMENT OVER"
+		_show_result(false)
 
 func _build_world() -> void:
 	var env := WorldEnvironment.new()
@@ -732,6 +740,10 @@ func _build_ui() -> void:
 	)
 
 	_build_inventory_ui(root)
+	_build_chat_ui(layer)
+	_build_progression_ui(layer)
+	_build_game_options(layer)
+	_build_result_ui(root)
 
 func _build_inventory_ui(root: Control) -> void:
 	inventory_overlay = Control.new()
@@ -876,30 +888,34 @@ const GAME_PORT := 24567
 
 func _build_chat_ui(layer: CanvasLayer) -> void:
 	var chat_toggle := Button.new()
-	chat_toggle.text = "CHAT"
-	chat_toggle.position = Vector2(1090, 24)
-	chat_toggle.size = Vector2(150, 52)
+	chat_toggle.text = "ONLINE"
+	chat_toggle.anchor_left = 0.79
+	chat_toggle.anchor_top = 0.275
+	chat_toggle.anchor_right = 0.96
+	chat_toggle.anchor_bottom = 0.325
 	layer.add_child(chat_toggle)
 	chat_panel = PanelContainer.new()
-	chat_panel.position = Vector2(820, 90)
-	chat_panel.size = Vector2(420, 390)
+	chat_panel.anchor_left = 0.055
+	chat_panel.anchor_top = 0.31
+	chat_panel.anchor_right = 0.945
+	chat_panel.anchor_bottom = 0.76
 	chat_panel.visible = false
+	chat_panel.add_theme_stylebox_override("panel", _hud_style(Color(0.025, 0.065, 0.13, 0.98), Color(0.25, 0.62, 0.92, 1.0)))
 	layer.add_child(chat_panel)
 	var layout := VBoxContainer.new()
 	layout.add_theme_constant_override("separation", 8)
 	chat_panel.add_child(layout)
 	var heading := Label.new()
-	heading.text = "PILOT CHAT"
-	heading.add_theme_font_size_override("font_size", 22)
+	heading.text = "ONLINE BATTLE / PILOT CHAT"
+	heading.add_theme_font_size_override("font_size", 19)
 	layout.add_child(heading)
 	chat_log = RichTextLabel.new()
-	chat_log.custom_minimum_size = Vector2(380, 245)
+	chat_log.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	chat_log.bbcode_enabled = true
-	chat_log.text = "[color=sky_blue]System:[/color] Chat ready. Host or join a room for online chat."
+	chat_log.text = "[color=sky_blue]System:[/color] Host a room or enter the host IP to play online."
 	layout.add_child(chat_log)
 	chat_input = LineEdit.new()
-	chat_input.placeholder_text = "Type a message..."
-	chat_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	chat_input.placeholder_text = "Write a message..."
 	layout.add_child(chat_input)
 	var actions := HBoxContainer.new()
 	layout.add_child(actions)
@@ -909,15 +925,14 @@ func _build_chat_ui(layer: CanvasLayer) -> void:
 	actions.add_child(send_button)
 	var voice_button := Button.new()
 	voice_button.text = "MIC OFF"
-	voice_button.disabled = false
-	voice_button.tooltip_text = "Enable or mute microphone while connected to a room."
+	voice_button.tooltip_text = "Microphone is only used in an online room."
 	voice_button_ref = voice_button
 	voice_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	actions.add_child(voice_button)
 	var connection_row := HBoxContainer.new()
 	layout.add_child(connection_row)
 	address_input = LineEdit.new()
-	address_input.placeholder_text = "Host IP address"
+	address_input.placeholder_text = "Host IP"
 	address_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	connection_row.add_child(address_input)
 	var host_button := Button.new()
@@ -927,7 +942,8 @@ func _build_chat_ui(layer: CanvasLayer) -> void:
 	join_button.text = "JOIN"
 	connection_row.add_child(join_button)
 	network_status = Label.new()
-	network_status.text = "Offline • Host a room or enter host IP"
+	network_status.text = "Offline • Port 24567"
+	network_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	layout.add_child(network_status)
 	chat_toggle.pressed.connect(func(): chat_panel.visible = not chat_panel.visible)
 	host_button.pressed.connect(_host_room)
@@ -935,6 +951,7 @@ func _build_chat_ui(layer: CanvasLayer) -> void:
 	voice_button.pressed.connect(_toggle_voice)
 	send_button.pressed.connect(_send_chat_message)
 	chat_input.text_submitted.connect(func(_value: String): _send_chat_message())
+
 
 func _send_chat_message() -> void:
 	if chat_input == null or chat_log == null:
@@ -1060,11 +1077,13 @@ func _apply_online_duel_result(winner_id: int) -> void:
 	round_over = true
 	if winner_id == multiplayer.get_unique_id():
 		combat_status = "ONLINE DUEL WON! +25 COINS"
+		_show_result(true)
 		profile_coins += 25
 		profile_xp += 40
 		_save_profile()
 	else:
 		combat_status = "ONLINE DUEL LOST — REMATCH TO PLAY AGAIN"
+		_show_result(false)
 
 func _host_room() -> void:
 	var peer := ENetMultiplayerPeer.new()
@@ -1204,82 +1223,79 @@ func _receive_voice(_sender: int, samples: PackedVector2Array) -> void:
 
 func _build_progression_ui(layer: CanvasLayer) -> void:
 	var reward := Button.new()
-	reward.text = "DAILY REWARD"
-	reward.position = Vector2(24, 215)
-	reward.size = Vector2(170, 48)
+	reward.text = "DAILY BONUS"
+	reward.anchor_left = 0.04
+	reward.anchor_top = 0.275
+	reward.anchor_right = 0.22
+	reward.anchor_bottom = 0.325
 	layer.add_child(reward)
 	reward.pressed.connect(_claim_daily_reward)
-	var skin := Button.new()
-	skin.text = "NEXT KITE COLOR"
-	skin.position = Vector2(24, 270)
-	skin.size = Vector2(170, 48)
-	layer.add_child(skin)
-	skin.pressed.connect(_next_skin)
-	var restart := Button.new()
-	restart.text = "RESTART ROUND"
-	restart.position = Vector2(24, 325)
-	restart.size = Vector2(170, 48)
-	layer.add_child(restart)
-	restart.pressed.connect(_restart_tournament)
-
 
 func _build_game_options(layer: CanvasLayer) -> void:
 	var mode_button := Button.new()
-	mode_button.text = "MODE: TOURNAMENT"
-	mode_button.position = Vector2(24, 385)
-	mode_button.size = Vector2(190, 46)
+	mode_button.text = "TOURNAMENT"
+	mode_button.anchor_left = 0.27
+	mode_button.anchor_top = 0.275
+	mode_button.anchor_right = 0.48
+	mode_button.anchor_bottom = 0.325
 	layer.add_child(mode_button)
 	mode_button.pressed.connect(func():
 		practice_mode = not practice_mode
-		mode_button.text = "MODE: PRACTICE" if practice_mode else "MODE: TOURNAMENT"
+		mode_button.text = "PRACTICE" if practice_mode else "TOURNAMENT"
 		combat_status = "FREE FLIGHT PRACTICE" if practice_mode else "TOURNAMENT MODE"
 		opponent.visible = not practice_mode
+		cut_progress = 0.0
+		enemy_progress = 0.0
+		round_over = false
+		if is_instance_valid(result_panel):
+			result_panel.visible = false
 	)
 	var wind_button := Button.new()
 	wind_button.text = "WIND: NORMAL"
-	wind_button.position = Vector2(24, 438)
-	wind_button.size = Vector2(190, 46)
+	wind_button.anchor_left = 0.52
+	wind_button.anchor_top = 0.275
+	wind_button.anchor_right = 0.75
+	wind_button.anchor_bottom = 0.325
 	layer.add_child(wind_button)
 	wind_button.pressed.connect(func():
 		wind_level = (wind_level + 1) % 3
 		wind_button.text = ["WIND: CALM", "WIND: NORMAL", "WIND: STRONG"][wind_level]
 	)
-	var pause_button := Button.new()
-	pause_button.text = "PAUSE"
-	pause_button.position = Vector2(24, 491)
-	pause_button.size = Vector2(190, 46)
-	layer.add_child(pause_button)
-	pause_button.pressed.connect(_toggle_pause)
-	pause_panel = PanelContainer.new()
-	pause_panel.position = Vector2(430, 190)
-	pause_panel.size = Vector2(420, 300)
-	pause_panel.visible = false
-	layer.add_child(pause_panel)
-	var pause_layout := VBoxContainer.new()
-	pause_panel.add_child(pause_layout)
-	var pause_title := Label.new()
-	pause_title.text = "GAME PAUSED"
-	pause_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	pause_title.add_theme_font_size_override("font_size", 30)
-	pause_layout.add_child(pause_title)
-	var resume := Button.new()
-	resume.text = "RESUME FLIGHT"
-	resume.custom_minimum_size = Vector2(0, 60)
-	pause_layout.add_child(resume)
-	resume.pressed.connect(_toggle_pause)
-	var restart := Button.new()
-	restart.text = "RESTART TOURNAMENT"
-	restart.custom_minimum_size = Vector2(0, 60)
-	pause_layout.add_child(restart)
-	restart.pressed.connect(func():
-		_restart_tournament()
-		paused_game = false
-		pause_panel.visible = false
-	)
-	var save_note := Label.new()
-	save_note.text = "Progress saves automatically on this device."
-	save_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	pause_layout.add_child(save_note)
+
+func _build_result_ui(root: Control) -> void:
+	result_panel = PanelContainer.new()
+	result_panel.anchor_left = 0.12
+	result_panel.anchor_top = 0.37
+	result_panel.anchor_right = 0.88
+	result_panel.anchor_bottom = 0.61
+	result_panel.visible = false
+	result_panel.add_theme_stylebox_override("panel", _hud_style(Color(0.025, 0.07, 0.14, 0.98), Color(0.96, 0.72, 0.27, 1.0)))
+	root.add_child(result_panel)
+	var layout := VBoxContainer.new()
+	layout.add_theme_constant_override("separation", 10)
+	result_panel.add_child(layout)
+	result_title = Label.new()
+	result_title.text = "ROUND COMPLETE"
+	result_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	result_title.add_theme_font_size_override("font_size", 25)
+	layout.add_child(result_title)
+	var reward := Label.new()
+	reward.text = "Your progress is saved on this device."
+	reward.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	reward.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	layout.add_child(reward)
+	var again := Button.new()
+	again.text = "PLAY AGAIN"
+	again.custom_minimum_size = Vector2(0, 52)
+	layout.add_child(again)
+	again.pressed.connect(_restart_tournament)
+
+func _show_result(won: bool) -> void:
+	if not is_instance_valid(result_panel):
+		return
+	result_title.text = "VICTORY! 🏆" if won else "MATCH OVER"
+	result_panel.visible = true
+
 
 func _toggle_pause() -> void:
 	paused_game = not paused_game
@@ -1345,13 +1361,18 @@ func _apply_kite_skin() -> void:
 	var chosen: Color = skin_colors[skin_index]
 	for child in kite.get_children():
 		if child is MeshInstance3D:
-			var material := StandardMaterial3D.new()
-			material.albedo_color = chosen if child.mesh is ArrayMesh else chosen.darkened(0.55)
-			material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			material.cull_mode = BaseMaterial3D.CULL_DISABLED
-			child.material_override = material
+			if child.material_override is ShaderMaterial:
+				child.material_override.set_shader_parameter("fabric_color", chosen)
+			elif child.mesh is CylinderMesh or child.mesh is SphereMesh:
+				var material := _mat(chosen.darkened(0.48))
+				material.roughness = 0.72
+				child.material_override = material
+	_refresh_inventory()
 
 func _restart_tournament() -> void:
+	match_time = 0.0
+	if is_instance_valid(result_panel):
+		result_panel.visible = false
 	tournament_round = 1
 	tournament_wins = 0
 	cut_progress = 0.0
