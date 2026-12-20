@@ -217,12 +217,12 @@ func _build_world() -> void:
 	_add_box(Vector3(-10.8, 2.0, -10.5), Vector3(6.0, 4.2, 5.0), Color(0.68, 0.55, 0.48))
 	_add_visual_box(Vector3(-10.8, 4.15, -10.5), Vector3(6.25, 0.22, 5.25), Color(0.48, 0.37, 0.32))
 	_add_visual_box(Vector3(-10.8, 2.2, -7.94), Vector3(1.4, 2.4, 0.06), Color(0.20, 0.23, 0.25))
-	for x in range(-4, 5):
-		for z in range(-5, 5):
+	for x in range(-3, 4):
+		for z in range(-4, 3):
 			if abs(x) <= 1 and z >= -1 and z <= 1:
 				continue
 			var seed := abs(x * 17 + z * 31)
-			var h := 5.5 + float(seed % 8) * 1.35
+			var h := 5.0 + float(seed % 5) * 1.25
 			var w := 5.2 + float(seed % 3) * 0.7
 			var d := 5.0 + float((seed + 1) % 3) * 0.65
 			var center := Vector3(float(x) * 10.2, h * 0.5 - 0.25, float(z) * 10.0 - 25.0)
@@ -233,7 +233,7 @@ func _build_world() -> void:
 				for col in range(2):
 					var wx := center.x + (float(col) - 0.5) * (w * 0.48)
 					var wy := 0.9 + float(floor) * 2.45
-					for face in [-1.0, 1.0]:
+					for face in [-1.0]:
 						var wz := center.z + face * (d * 0.5 + 0.035)
 						_add_visual_box(Vector3(wx, wy, wz), Vector3(0.82, 1.25, 0.08), Color(0.18, 0.25, 0.29))
 						_add_visual_box(Vector3(wx, wy, wz + face * 0.055), Vector3(0.94, 0.09, 0.12), Color(0.84, 0.72, 0.57))
@@ -431,7 +431,7 @@ func _build_ui() -> void:
 	add_child(layer)
 	hud = Label.new()
 	hud.position = Vector2(24, 20)
-	hud.add_theme_font_size_override("font_size", 20)
+	hud.add_theme_font_size_override("font_size", 15)
 	hud.add_theme_color_override("font_color", Color.WHITE)
 	hud.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
 	hud.add_theme_constant_override("shadow_offset_x", 2)
