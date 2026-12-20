@@ -44,6 +44,9 @@ var inventory_coins_label: Label
 var inventory_cards: Array[Button] = []
 var result_panel: PanelContainer
 var result_title: Label
+var cut_bar: ProgressBar
+var rival_bar: ProgressBar
+var player_level_label: Label
 var practice_mode := false
 var paused_game := false
 var wind_level := 1
@@ -91,7 +94,13 @@ func _process(delta: float) -> void:
 	_process_network_state(delta)
 	_update_remote_kites(delta)
 	if hud:
-		hud.text = "WIND %d km/h  •  %s  •  CUT %d%%  •  XP %d" % [int(abs(wind) * 28.0 + 8.0), combat_status, int(cut_progress * 100.0), profile_xp]
+		hud.text = "WIND %d km/h  •  %s  •  XP %d  •  🪙 %d" % [int(abs(wind) * 28.0 + 8.0), combat_status, profile_xp, profile_coins]
+		if cut_bar:
+			cut_bar.value = cut_progress * 100.0
+		if rival_bar:
+			rival_bar.value = enemy_progress * 100.0
+		if player_level_label:
+			player_level_label.text = "🏆  LEVEL %02d" % (1 + int(profile_xp / 250))
 		if time_label:
 			var remaining := maxi(0, 180 - int(match_time))
 			time_label.text = "%d:%02d" % [remaining / 60, remaining % 60]
@@ -636,9 +645,10 @@ func _build_ui() -> void:
 	player_name.add_theme_font_size_override("font_size", 17)
 	player.add_child(player_name)
 	var player_level := Label.new()
-	player_level.text = "🏆  LEVEL 09"
+	player_level.text = "🏆  LEVEL 01"
 	player_level.add_theme_font_size_override("font_size", 13)
 	player.add_child(player_level)
+	player_level_label = player_level
 	var timer_box := PanelContainer.new()
 	timer_box.custom_minimum_size = Vector2(94, 0)
 	timer_box.add_theme_stylebox_override("panel", _hud_style(Color(0.02, 0.11, 0.20, 0.95), Color(0.85, 0.63, 0.22, 1.0)))
@@ -683,6 +693,28 @@ func _build_ui() -> void:
 	hud.add_theme_constant_override("shadow_offset_x", 2)
 	hud.add_theme_constant_override("shadow_offset_y", 2)
 	root.add_child(hud)
+	cut_bar = ProgressBar.new()
+	cut_bar.show_percentage = false
+	cut_bar.min_value = 0
+	cut_bar.max_value = 100
+	cut_bar.anchor_left = 0.23
+	cut_bar.anchor_top = 0.245
+	cut_bar.anchor_right = 0.76
+	cut_bar.anchor_bottom = 0.255
+	cut_bar.add_theme_stylebox_override("background", _hud_style(Color(0.07, 0.11, 0.17, 0.9), Color(0.35, 0.42, 0.52, 0.8)))
+	cut_bar.add_theme_stylebox_override("fill", _hud_style(Color(0.12, 0.82, 0.53, 1.0), Color(0.35, 1.0, 0.72, 1.0)))
+	root.add_child(cut_bar)
+	rival_bar = ProgressBar.new()
+	rival_bar.show_percentage = false
+	rival_bar.min_value = 0
+	rival_bar.max_value = 100
+	rival_bar.anchor_left = 0.23
+	rival_bar.anchor_top = 0.258
+	rival_bar.anchor_right = 0.76
+	rival_bar.anchor_bottom = 0.268
+	rival_bar.add_theme_stylebox_override("background", _hud_style(Color(0.07, 0.11, 0.17, 0.9), Color(0.35, 0.42, 0.52, 0.8)))
+	rival_bar.add_theme_stylebox_override("fill", _hud_style(Color(0.82, 0.15, 0.19, 1.0), Color(1.0, 0.38, 0.38, 1.0)))
+	root.add_child(rival_bar)
 	var camera_button := Button.new()
 	camera_button.text = "CAM"
 	camera_button.anchor_left = 0.04
