@@ -37,6 +37,10 @@ var profile_xp := 0
 var skin_index := 0
 var last_daily_reward := ""
 var skin_colors: Array[Color] = []
+var unlocked_kites: Array = []
+var inventory_overlay: Control
+var inventory_count_label: Label
+var inventory_coins_label: Label
 var practice_mode := false
 var paused_game := false
 var wind_level := 1
@@ -46,8 +50,8 @@ var sun_light: DirectionalLight3D
 var sky_material: ProceduralSkyMaterial
 
 func _ready() -> void:
-	for i in range(60):
-		skin_colors.append(Color.from_hsv(float(i) / 60.0, 0.82, 0.98))
+	for i in range(104):
+		skin_colors.append(Color.from_hsv(float(i) / 104.0, 0.78, 0.96))
 	_build_world()
 	_build_kite()
 	_build_opponent()
@@ -566,7 +570,7 @@ func _build_ui() -> void:
 	inventory_button.anchor_bottom = 0.265
 	inventory_button.add_theme_font_size_override("font_size", 12)
 	root.add_child(inventory_button)
-	inventory_button.pressed.connect(_next_skin)
+	inventory_button.pressed.connect(_toggle_inventory)
 	# Virtual analogue joystick.
 	var joystick := PanelContainer.new()
 	joystick.anchor_left = 0.045
@@ -663,6 +667,105 @@ func _build_ui() -> void:
 		paused_game = false
 		pause_panel.visible = false
 	)
+
+	_build_inventory_ui(root)
+
+func _build_inventory_ui(root: Control) -> void:
+	inventory_overlay = Control.new()
+	inventory_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	inventory_overlay.visible = false
+	inventory_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(inventory_overlay)
+	var shade := ColorRect.new()
+	shade.color = Color(0.005, 0.015, 0.04, 0.82)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	inventory_overlay.add_child(shade)
+	var panel := PanelContainer.new()
+	panel.anchor_left = 0.035
+	panel.anchor_top = 0.055
+	panel.anchor_right = 0.965
+	panel.anchor_bottom = 0.94
+	panel.add_theme_stylebox_override("panel", _hud_style(Color(0.035, 0.075, 0.15, 0.99), Color(0.25, 0.58, 0.83, 1.0)))
+	inventory_overlay.add_child(panel)
+	var layout := VBoxContainer.new()
+	layout.add_theme_constant_override("separation", 10)
+	panel.add_child(layout)
+	var header := HBoxContainer.new()
+	layout.add_child(header)
+	var title := Label.new()
+	title.text = "🪁  KITE INVENTORY"
+	title.add_theme_font_size_override("font_size", 21)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(title)
+	var close := Button.new()
+	close.text = "✕"
+	close.custom_minimum_size = Vector2(48, 44)
+	header.add_child(close)
+	close.pressed.connect(_toggle_inventory)
+	var wallet := HBoxContainer.new()
+	layout.add_child(wallet)
+	inventory_coins_label = Label.new()
+	inventory_coins_label.add_theme_font_size_override("font_size", 14)
+	inventory_coins_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	wallet.add_child(inventory_coins_label)
+	inventory_count_label = Label.new()
+	inventory_count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	inventory_count_label.add_theme_font_size_override("font_size", 14)
+	wallet.add_child(inventory_count_label)
+	var divider := HSeparator.new()
+	layout.add_child(divider)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	layout.add_child(scroll)
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	scroll.add_child(grid)
+	for i in range(104):
+		var index := i
+		var card := Button.new()
+		card.custom_minimum_size = Vector2(0, 112)
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.add_theme_font_size_override("font_size", 12)
+		card.add_theme_color_override("font_color", Color(0.92, 0.95, 1.0))
+		card.add_theme_stylebox_override("normal", _hud_style(Color(0.09, 0.16, 0.27, 1.0), Color(0.28, 0.47, 0.65, 1.0)))
+		card.add_theme_stylebox_override("pressed", _hud_style(Color(0.13, 0.25, 0.38, 1.0), Color(0.96, 0.72, 0.27, 1.0)))
+		card.text = "🪁\nKITE %02d\nTIER %d" % [index + 1, int(index / 20) + 1]
+		grid.add_child(card)
+		card.pressed.connect(_select_inventory_kite.bind(index))
+	_refresh_inventory()
+
+func _toggle_inventory() -> void:
+	if not is_instance_valid(inventory_overlay):
+		return
+	inventory_overlay.visible = not inventory_overlay.visible
+	if inventory_overlay.visible:
+		_refresh_inventory()
+
+func _refresh_inventory() -> void:
+	if not is_instance_valid(inventory_count_label):
+		return
+	inventory_count_label.text = "%d / 104 UNLOCKED" % unlocked_kites.size()
+	inventory_coins_label.text = "🪙  %d COINS" % profile_coins
+
+func _select_inventory_kite(index: int) -> void:
+	if index < 0 or index >= skin_colors.size():
+		return
+	if not unlocked_kites.has(index):
+		var price := 50 + int(index / 14) * 35
+		if profile_coins < price:
+			combat_status = "NEED %d COINS TO UNLOCK KITE %02d" % [price, index + 1]
+			return
+		profile_coins -= price
+		unlocked_kites.append(index)
+	skin_index = index
+	_apply_kite_skin()
+	_save_profile()
+	_refresh_inventory()
+	combat_status = "KITE %02d EQUIPPED" % [index + 1]
 
 func _hud_style(fill: Color, border_color: Color) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
@@ -1120,6 +1223,9 @@ func _update_world_lighting() -> void:
 func _load_profile() -> void:
 	profile.load("user://profile.cfg")
 	profile_coins = int(profile.get_value("player", "coins", 0))
+	unlocked_kites = profile.get_value("player", "unlocked_kites", [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13])
+	if unlocked_kites.is_empty():
+		unlocked_kites = [0]
 	profile_xp = int(profile.get_value("player", "xp", 0))
 	skin_index = int(profile.get_value("player", "skin", 0)) % skin_colors.size()
 	last_daily_reward = str(profile.get_value("player", "daily_date", ""))
@@ -1127,6 +1233,7 @@ func _load_profile() -> void:
 
 func _save_profile() -> void:
 	profile.set_value("player", "coins", profile_coins)
+	profile.set_value("player", "unlocked_kites", unlocked_kites)
 	profile.set_value("player", "xp", profile_xp)
 	profile.set_value("player", "skin", skin_index)
 	profile.set_value("player", "daily_date", last_daily_reward)
@@ -1145,11 +1252,13 @@ func _claim_daily_reward() -> void:
 
 func _next_skin() -> void:
 	var next_index := (skin_index + 1) % skin_colors.size()
-	if next_index >= 2 and profile_coins < 50:
-		combat_status = "NEED 50 COINS TO UNLOCK THIS SKIN"
-		return
-	if next_index >= 2:
-		profile_coins -= 50
+	if not unlocked_kites.has(next_index):
+		var price := 50 + int(next_index / 14) * 35
+		if profile_coins < price:
+			combat_status = "NEED %d COINS TO UNLOCK THIS KITE" % price
+			return
+		profile_coins -= price
+		unlocked_kites.append(next_index)
 	skin_index = next_index
 	_apply_kite_skin()
 	_save_profile()
