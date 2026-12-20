@@ -120,34 +120,9 @@ func _steer(relative: Vector2) -> void:
 
 
 func _build_opponent() -> void:
-	opponent = Node3D.new()
+	opponent = _make_diamond_kite(Color(0.06, 0.88, 0.52), Color(0.04, 0.52, 0.95), Color(0.98, 0.79, 0.12), Color(0.05, 0.72, 0.72))
 	opponent.position = Vector3(4.0, 5.8, -9.0)
 	add_child(opponent)
-	var points := PackedVector3Array([Vector3(0, 1.25, 0), Vector3(0.85, 0, 0), Vector3(0, -1.25, 0), Vector3(-0.85, 0, 0)])
-	var colors := [Color(0.08, 0.9, 0.55), Color(0.05, 0.55, 0.95), Color(0.95, 0.85, 0.12), Color(0.1, 0.75, 0.65)]
-	for i in range(4):
-		var mesh := ArrayMesh.new()
-		var arrays := []
-		arrays.resize(Mesh.ARRAY_MAX)
-		arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([points[0], points[(i + 1) % 4], points[(i + 2) % 4]])
-		arrays[Mesh.ARRAY_COLOR] = PackedColorArray([colors[i], colors[i], colors[i]])
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-		var panel := MeshInstance3D.new()
-		panel.mesh = mesh
-		var material := StandardMaterial3D.new()
-		material.vertex_color_use_as_albedo = true
-		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		material.cull_mode = BaseMaterial3D.CULL_DISABLED
-		panel.material_override = material
-		opponent.add_child(panel)
-	var rod_mesh := CylinderMesh.new()
-	rod_mesh.top_radius = 0.02
-	rod_mesh.bottom_radius = 0.02
-	rod_mesh.height = 2.6
-	var rod := MeshInstance3D.new()
-	rod.mesh = rod_mesh
-	rod.material_override = _mat(Color(0.08, 0.08, 0.1))
-	opponent.add_child(rod)
 
 func _simulate_combat(delta: float) -> void:
 	if not is_instance_valid(opponent) or round_over:
@@ -195,31 +170,138 @@ func _build_world() -> void:
 	var sky := Sky.new()
 	var sky_mat := ProceduralSkyMaterial.new()
 	sky_material = sky_mat
-	sky_mat.sky_top_color = Color(0.12, 0.31, 0.62)
-	sky_mat.sky_horizon_color = Color(0.65, 0.82, 0.96)
-	sky_mat.ground_bottom_color = Color(0.12, 0.16, 0.22)
-	sky_mat.ground_horizon_color = Color(0.55, 0.62, 0.68)
+	sky_mat.sky_top_color = Color(0.055, 0.16, 0.34)
+	sky_mat.sky_horizon_color = Color(0.78, 0.67, 0.56)
+	sky_mat.ground_bottom_color = Color(0.12, 0.13, 0.17)
+	sky_mat.ground_horizon_color = Color(0.45, 0.39, 0.34)
+	sky_mat.sun_angle_max = 18.0
 	sky.sky_material = sky_mat
 	world.sky = sky
 	world.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	world.ambient_light_color = Color(0.72, 0.79, 0.92)
-	world.ambient_light_energy = 0.8
+	world.ambient_light_color = Color(0.72, 0.73, 0.78)
+	world.ambient_light_energy = 0.72
+	world.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	world.fog_enabled = true
+	world.fog_light_color = Color(0.69, 0.65, 0.61)
+	world.fog_density = 0.006
 	env.environment = world
 	world_environment = env
 	add_child(env)
 	var sun := DirectionalLight3D.new()
 	sun_light = sun
-	sun.rotation_degrees = Vector3(-48, -32, 0)
-	sun.light_energy = 1.25
+	sun.rotation_degrees = Vector3(-38, -28, 0)
+	sun.light_energy = 1.45
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 65.0
 	add_child(sun)
-	_add_box(Vector3(0, -0.6, 0), Vector3(34, 1, 34), Color(0.83, 0.57, 0.34))
-	for x in range(-3, 4):
-		for z in range(-3, 4):
-			if x == 0 and z == 0:
+	_add_box(Vector3(0, -0.72, 0), Vector3(38, 1.15, 38), Color(0.43, 0.34, 0.29))
+	_add_visual_box(Vector3(0, -0.08, 0), Vector3(37.5, 0.18, 37.5), Color(0.72, 0.57, 0.43))
+	for side in range(4):
+		var rail := _add_visual_box(Vector3.ZERO, Vector3.ONE, Color(0.79, 0.66, 0.53))
+		match side:
+			0:
+				rail.position = Vector3(0, 0.62, -18.1)
+				rail.scale = Vector3(37.5, 1.35, 0.55)
+			1:
+				rail.position = Vector3(0, 0.62, 18.1)
+				rail.scale = Vector3(37.5, 1.35, 0.55)
+			2:
+				rail.position = Vector3(-18.1, 0.62, 0)
+				rail.scale = Vector3(0.55, 1.35, 37.5)
+			3:
+				rail.position = Vector3(18.1, 0.62, 0)
+				rail.scale = Vector3(0.55, 1.35, 37.5)
+	for i in range(-8, 9):
+		_add_visual_box(Vector3(float(i) * 2.1, 0.025, 0), Vector3(0.035, 0.025, 35.0), Color(0.58, 0.43, 0.34))
+		_add_visual_box(Vector3(0, 0.026, float(i) * 2.1), Vector3(35.0, 0.025, 0.035), Color(0.58, 0.43, 0.34))
+	_add_box(Vector3(-10.8, 2.0, -10.5), Vector3(6.0, 4.2, 5.0), Color(0.68, 0.55, 0.48))
+	_add_visual_box(Vector3(-10.8, 4.15, -10.5), Vector3(6.25, 0.22, 5.25), Color(0.48, 0.37, 0.32))
+	_add_visual_box(Vector3(-10.8, 2.2, -7.94), Vector3(1.4, 2.4, 0.06), Color(0.20, 0.23, 0.25))
+	for x in range(-4, 5):
+		for z in range(-5, 5):
+			if abs(x) <= 1 and z >= -1 and z <= 1:
 				continue
-			var h := 2.0 + float(abs(x * 3 + z * 2) % 4)
-			_add_box(Vector3(x * 5.0, h * 0.5 - 0.2, z * 5.0 - 8.0), Vector3(3.8, h, 3.8), Color(0.82, 0.68, 0.54) if (x + z) % 2 == 0 else Color(0.72, 0.58, 0.49))
-	_add_box(Vector3(0, 0.1, 0), Vector3(8, 0.25, 8), Color(0.93, 0.73, 0.48))
+			var seed := abs(x * 17 + z * 31)
+			var h := 5.5 + float(seed % 8) * 1.35
+			var w := 5.2 + float(seed % 3) * 0.7
+			var d := 5.0 + float((seed + 1) % 3) * 0.65
+			var center := Vector3(float(x) * 10.2, h * 0.5 - 0.25, float(z) * 10.0 - 25.0)
+			var plaster := [Color(0.66, 0.48, 0.39), Color(0.75, 0.61, 0.49), Color(0.57, 0.48, 0.43), Color(0.79, 0.68, 0.56)][seed % 4]
+			_add_box(center, Vector3(w, h, d), plaster)
+			_add_visual_box(center + Vector3(0, h * 0.5 + 0.12, 0), Vector3(w + 0.25, 0.24, d + 0.25), plaster.darkened(0.2))
+			for floor in range(maxi(1, int(h / 2.7))):
+				for col in range(2):
+					var wx := center.x + (float(col) - 0.5) * (w * 0.48)
+					var wy := 0.9 + float(floor) * 2.45
+					for face in [-1.0, 1.0]:
+						var wz := center.z + face * (d * 0.5 + 0.035)
+						_add_visual_box(Vector3(wx, wy, wz), Vector3(0.82, 1.25, 0.08), Color(0.18, 0.25, 0.29))
+						_add_visual_box(Vector3(wx, wy, wz + face * 0.055), Vector3(0.94, 0.09, 0.12), Color(0.84, 0.72, 0.57))
+						_add_visual_box(Vector3(wx, wy, wz + face * 0.055), Vector3(0.09, 1.34, 0.12), Color(0.84, 0.72, 0.57))
+			if seed % 3 == 0:
+				_add_water_tank(Vector3(center.x + 0.7, h + 1.0, center.z - 0.5))
+			elif seed % 3 == 1:
+				_add_visual_box(Vector3(center.x - 0.7, h + 0.75, center.z), Vector3(1.7, 1.4, 1.7), Color(0.72, 0.57, 0.43))
+			if seed % 4 == 0:
+				_add_antenna(Vector3(center.x, h + 0.35, center.z))
+	for i in range(12):
+		var x := -65.0 + float(i) * 11.5
+		var height := 13.0 + float((i * 7) % 10)
+		_add_visual_box(Vector3(x, height * 0.5 - 1.0, -83.0), Vector3(8.0, height, 5.0), Color(0.42, 0.43, 0.46))
+	for i in range(7):
+		var cloud := MeshInstance3D.new()
+		var cloud_mesh := SphereMesh.new()
+		cloud_mesh.radius = 3.0 + float(i % 3)
+		cloud_mesh.height = 1.5
+		cloud.mesh = cloud_mesh
+		cloud.position = Vector3(-35.0 + float(i) * 12.0, 23.0 + float(i % 2) * 4.0, -55.0)
+		var cloud_mat := StandardMaterial3D.new()
+		cloud_mat.albedo_color = Color(0.88, 0.88, 0.86, 0.72)
+		cloud_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		cloud_mat.roughness = 1.0
+		cloud.material_override = cloud_mat
+		add_child(cloud)
+
+func _add_visual_box(pos: Vector3, size: Vector3, color: Color) -> MeshInstance3D:
+	var mesh := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = size
+	mesh.mesh = box
+	mesh.position = pos
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = 0.92
+	mesh.material_override = material
+	add_child(mesh)
+	return mesh
+
+func _add_water_tank(pos: Vector3) -> void:
+	var tank := MeshInstance3D.new()
+	var cylinder := CylinderMesh.new()
+	cylinder.top_radius = 1.0
+	cylinder.bottom_radius = 1.0
+	cylinder.height = 1.8
+	tank.mesh = cylinder
+	tank.position = pos
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.28, 0.34, 0.37)
+	mat.metallic = 0.25
+	mat.roughness = 0.5
+	tank.material_override = mat
+	add_child(tank)
+	_add_visual_box(pos + Vector3(0, 0.95, 0), Vector3(2.0, 0.12, 2.0), Color(0.22, 0.27, 0.30))
+
+func _add_antenna(pos: Vector3) -> void:
+	var pole := MeshInstance3D.new()
+	var cylinder := CylinderMesh.new()
+	cylinder.top_radius = 0.035
+	cylinder.bottom_radius = 0.055
+	cylinder.height = 3.0
+	pole.mesh = cylinder
+	pole.position = pos + Vector3(0, 1.5, 0)
+	pole.material_override = _mat(Color(0.22, 0.23, 0.24))
+	add_child(pole)
+	_add_visual_box(pos + Vector3(0, 2.7, 0), Vector3(1.4, 0.06, 0.06), Color(0.18, 0.19, 0.2))
 
 func _add_box(pos: Vector3, size: Vector3, color: Color) -> void:
 	var body := StaticBody3D.new()
@@ -241,43 +323,83 @@ func _add_box(pos: Vector3, size: Vector3, color: Color) -> void:
 	add_child(body)
 
 func _build_kite() -> void:
-	kite = Node3D.new()
+	kite = _make_diamond_kite(Color(0.95, 0.10, 0.16), Color(0.98, 0.68, 0.12), Color(0.08, 0.72, 0.92), Color(0.95, 0.86, 0.65))
 	kite.position = kite_home
 	add_child(kite)
-	var colors := [Color(0.95, 0.12, 0.2), Color(1.0, 0.72, 0.12), Color(0.12, 0.8, 0.9), Color(0.58, 0.22, 0.95)]
-	var points := PackedVector3Array([Vector3(0, 1.5, 0), Vector3(1.0, 0, 0), Vector3(0, -1.5, 0), Vector3(-1.0, 0, 0)])
-	for i in range(4):
-		var tri := ArrayMesh.new()
-		var arrays := []
-		arrays.resize(Mesh.ARRAY_MAX)
-		arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([points[0], points[(i + 1) % 4], points[(i + 2) % 4]])
-		arrays[Mesh.ARRAY_COLOR] = PackedColorArray([colors[i], colors[i], colors[i]])
-		tri.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-		var panel := MeshInstance3D.new()
-		panel.mesh = tri
-		var material := StandardMaterial3D.new()
-		material.vertex_color_use_as_albedo = true
-		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		material.cull_mode = BaseMaterial3D.CULL_DISABLED
-		panel.material_override = material
-		kite.add_child(panel)
-	var spine := MeshInstance3D.new()
-	var rod := CylinderMesh.new()
-	rod.top_radius = 0.025
-	rod.bottom_radius = 0.025
-	rod.height = 3.1
-	spine.mesh = rod
-	spine.material_override = _mat(Color(0.12, 0.08, 0.05))
-	kite.add_child(spine)
 	dor_mesh = ImmediateMesh.new()
 	dor_line = MeshInstance3D.new()
 	dor_line.mesh = dor_mesh
 	var dor_material := StandardMaterial3D.new()
 	dor_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	dor_material.albedo_color = Color(0.96, 0.82, 0.48)
+	dor_material.albedo_color = Color(0.96, 0.84, 0.61)
 	dor_material.no_depth_test = true
 	dor_line.material_override = dor_material
 	add_child(dor_line)
+
+func _make_diamond_kite(top_color: Color, right_color: Color, bottom_color: Color, left_color: Color) -> Node3D:
+	var model := Node3D.new()
+	var points := [Vector3(0, 1.65, 0), Vector3(1.08, 0, 0), Vector3(0, -1.65, 0), Vector3(-1.08, 0, 0)]
+	var colors := [top_color, right_color, bottom_color, left_color]
+	for i in range(4):
+		var mesh := ArrayMesh.new()
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([points[i], points[(i + 1) % 4], Vector3(0, 0, -0.25)])
+		arrays[Mesh.ARRAY_COLOR] = PackedColorArray([colors[i].lightened(0.08), colors[(i + 1) % 4].darkened(0.08), colors[i].darkened(0.12)])
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var panel := MeshInstance3D.new()
+		panel.mesh = mesh
+		var material := StandardMaterial3D.new()
+		material.vertex_color_use_as_albedo = true
+		material.roughness = 0.78
+		material.cull_mode = BaseMaterial3D.CULL_DISABLED
+		panel.material_override = material
+		model.add_child(panel)
+	for i in range(4):
+		var rod := MeshInstance3D.new()
+		var beam := CylinderMesh.new()
+		beam.top_radius = 0.025
+		beam.bottom_radius = 0.025
+		beam.height = points[i].distance_to(points[(i + 1) % 4])
+		rod.mesh = beam
+		rod.position = (points[i] + points[(i + 1) % 4]) * 0.5
+		var edge := points[(i + 1) % 4] - points[i]
+		rod.rotation.z = atan2(-edge.x, edge.y)
+		rod.material_override = _mat(Color(0.31, 0.20, 0.12))
+		model.add_child(rod)
+	var spine := MeshInstance3D.new()
+	var spine_mesh := CylinderMesh.new()
+	spine_mesh.top_radius = 0.025
+	spine_mesh.bottom_radius = 0.025
+	spine_mesh.height = 3.25
+	spine.mesh = spine_mesh
+	spine.material_override = _mat(Color(0.28, 0.18, 0.11))
+	model.add_child(spine)
+	var cross := MeshInstance3D.new()
+	var cross_mesh := CylinderMesh.new()
+	cross_mesh.top_radius = 0.022
+	cross_mesh.bottom_radius = 0.022
+	cross_mesh.height = 2.12
+	cross.mesh = cross_mesh
+	cross.rotation.z = PI * 0.5
+	cross.material_override = _mat(Color(0.28, 0.18, 0.11))
+	model.add_child(cross)
+	var tail_root := Node3D.new()
+	tail_root.position = Vector3(0, -1.55, 0.04)
+	model.add_child(tail_root)
+	for i in range(8):
+		var ribbon := MeshInstance3D.new()
+		var ribbon_mesh := BoxMesh.new()
+		ribbon_mesh.size = Vector3(0.19, 0.38, 0.035)
+		ribbon.mesh = ribbon_mesh
+		ribbon.position = Vector3(sin(float(i) * 0.8) * 0.18, -0.24 - float(i) * 0.35, sin(float(i) * 0.9) * 0.12)
+		ribbon.rotation.z = sin(float(i) * 0.7) * 0.3
+		var ribbon_mat := StandardMaterial3D.new()
+		ribbon_mat.albedo_color = [top_color, right_color, bottom_color, left_color][i % 4]
+		ribbon_mat.roughness = 0.8
+		ribbon.material_override = ribbon_mat
+		tail_root.add_child(ribbon)
+	return model
 
 func _update_dor_line() -> void:
 	if dor_mesh == null or not is_instance_valid(kite):
