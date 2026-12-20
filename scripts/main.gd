@@ -232,13 +232,13 @@ func _build_world() -> void:
 			var d := 5.0 + float((seed + 1) % 3) * 0.65
 			var center := Vector3(float(x) * 10.2, h * 0.5 - 0.25, float(z) * 10.0 - 25.0)
 			var plaster := [Color(0.66, 0.48, 0.39), Color(0.75, 0.61, 0.49), Color(0.57, 0.48, 0.43), Color(0.79, 0.68, 0.56)][seed % 4]
-			_add_box(center, Vector3(w, h, d), plaster)
+			_add_textured_building(center, Vector3(w, h, d), plaster)
 			_add_visual_box(center + Vector3(0, h * 0.5 + 0.12, 0), Vector3(w + 0.25, 0.24, d + 0.25), plaster.darkened(0.2))
 			for floor in range(maxi(1, int(h / 2.7))):
 				for col in range(2):
 					var wx := center.x + (float(col) - 0.5) * (w * 0.48)
 					var wy := 0.9 + float(floor) * 2.45
-					for face in [-1.0]:
+					for face in [-1.0, 1.0]:
 						var wz := center.z + face * (d * 0.5 + 0.035)
 						_add_visual_box(Vector3(wx, wy, wz), Vector3(0.82, 1.25, 0.08), Color(0.18, 0.25, 0.29))
 						_add_visual_box(Vector3(wx, wy, wz + face * 0.055), Vector3(0.94, 0.09, 0.12), Color(0.84, 0.72, 0.57))
@@ -279,6 +279,51 @@ func _add_visual_box(pos: Vector3, size: Vector3, color: Color) -> MeshInstance3
 	mesh.material_override = material
 	add_child(mesh)
 	return mesh
+
+func _add_textured_building(pos: Vector3, size: Vector3, tint: Color) -> void:
+	var body := StaticBody3D.new()
+	body.position = pos
+	var mesh := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = size
+	mesh.mesh = box
+	var shader := Shader.new()
+	shader.code = """
+shader_type spatial;
+render_mode diffuse_burley, specular_schlick_ggx;
+uniform vec4 plaster_tint : source_color = vec4(0.65, 0.48, 0.38, 1.0);
+varying vec3 local_position;
+void vertex() {
+	local_position = VERTEX;
+}
+void fragment() {
+	vec2 cell = fract(UV * vec2(4.0, 6.0));
+	float wall = 1.0 - step(0.55, abs(NORMAL.y));
+	float inside_window = step(0.17, cell.x) * (1.0 - step(0.83, cell.x)) * step(0.16, cell.y) * (1.0 - step(0.84, cell.y));
+	float window_mask = inside_window * wall;
+	float grain = fract(sin(dot(floor(UV * vec2(95.0, 145.0)), vec2(12.9898, 78.233))) * 43758.5453);
+	float stain = sin(UV.y * 31.0 + UV.x * 13.0) * 0.035;
+	vec3 plaster = plaster_tint.rgb * (0.82 + grain * 0.16 + stain);
+	vec3 glass = mix(vec3(0.035, 0.075, 0.095), vec3(0.17, 0.22, 0.24), grain);
+	float frame = inside_window * wall * (1.0 - step(0.24, cell.x) * (1.0 - step(0.76, cell.x)) * step(0.23, cell.y) * (1.0 - step(0.77, cell.y)));
+	ALBEDO = mix(plaster, glass, window_mask);
+	ALBEDO = mix(ALBEDO, plaster * 0.62, frame * 0.5);
+	ROUGHNESS = mix(0.94, 0.34, window_mask);
+	METALLIC = window_mask * 0.12;
+	AO = 0.88 + grain * 0.12;
+}
+"""
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	material.set_shader_parameter("plaster_tint", tint)
+	mesh.material_override = material
+	body.add_child(mesh)
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	collision.shape = shape
+	body.add_child(collision)
+	add_child(body)
 
 func _add_water_tank(pos: Vector3) -> void:
 	var tank := MeshInstance3D.new()
