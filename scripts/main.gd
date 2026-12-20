@@ -90,11 +90,11 @@ func _build_cinematic_intro() -> void:
 	add_child(intro_layer)
 	var backdrop := ColorRect.new()
 	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	backdrop.color = Color(0.008, 0.018, 0.045, 1.0)
+	backdrop.color = Color(0.008, 0.018, 0.045, 0.24)
 	intro_layer.add_child(backdrop)
 	var shade := ColorRect.new()
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	shade.color = Color(0.02, 0.08, 0.15, 0.55)
+	shade.color = Color(0.02, 0.08, 0.15, 0.28)
 	intro_layer.add_child(shade)
 	var content := VBoxContainer.new()
 	content.anchor_left = 0.08
