@@ -56,6 +56,11 @@ var pause_panel: PanelContainer
 var world_environment: WorldEnvironment
 var sun_light: DirectionalLight3D
 var sky_material: ProceduralSkyMaterial
+var game_started := false
+var intro_layer: CanvasLayer
+var intro_title: Label
+var intro_subtitle: Label
+var intro_hint: Label
 
 func _ready() -> void:
 	for i in range(104):
@@ -65,6 +70,7 @@ func _ready() -> void:
 	_build_opponent()
 	_build_cameras()
 	_build_ui()
+	_build_cinematic_intro()
 	_load_profile()
 	_setup_voice()
 	multiplayer.peer_connected.connect(_on_peer_connected)
@@ -74,7 +80,90 @@ func _ready() -> void:
 	multiplayer.server_disconnected.connect(func(): network_status.text = "Host disconnected.")
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if not OS.has_feature("mobile") else Input.MOUSE_MODE_VISIBLE
 
+
+func _build_cinematic_intro() -> void:
+	intro_layer = CanvasLayer.new()
+	intro_layer.layer = 100
+	add_child(intro_layer)
+	var backdrop := ColorRect.new()
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	backdrop.color = Color(0.008, 0.018, 0.045, 1.0)
+	intro_layer.add_child(backdrop)
+	var shade := ColorRect.new()
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.color = Color(0.02, 0.08, 0.15, 0.55)
+	intro_layer.add_child(shade)
+	var content := VBoxContainer.new()
+	content.anchor_left = 0.08
+	content.anchor_top = 0.18
+	content.anchor_right = 0.92
+	content.anchor_bottom = 0.82
+	content.alignment = BoxContainer.ALIGNMENT_CENTER
+	content.add_theme_constant_override("separation", 18)
+	intro_layer.add_child(content)
+	var eyebrow := Label.new()
+	eyebrow.text = "LAHORE • PAKISTAN"
+	eyebrow.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	eyebrow.add_theme_font_size_override("font_size", 17)
+	eyebrow.add_theme_color_override("font_color", Color(0.45, 0.82, 1.0))
+	content.add_child(eyebrow)
+	intro_title = Label.new()
+	intro_title.text = "PATANG WARS"
+	intro_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	intro_title.add_theme_font_size_override("font_size", 54)
+	intro_title.add_theme_color_override("font_color", Color(1.0, 0.86, 0.55))
+	content.add_child(intro_title)
+	intro_subtitle = Label.new()
+	intro_subtitle.text = "OWN THE SKY. RULE THE ROOFTOPS."
+	intro_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	intro_subtitle.add_theme_font_size_override("font_size", 18)
+	intro_subtitle.add_theme_color_override("font_color", Color(0.85, 0.92, 1.0))
+	content.add_child(intro_subtitle)
+	var spacer := Control.new()
+	spacer.custom_minimum_size.y = 22
+	content.add_child(spacer)
+	var start := Button.new()
+	start.text = "  START FLIGHT  "
+	start.custom_minimum_size = Vector2(260, 64)
+	start.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	start.add_theme_font_size_override("font_size", 22)
+	content.add_child(start)
+	start.pressed.connect(_start_game)
+	intro_hint = Label.new()
+	intro_hint.text = "CINEMATIC ROOFTOP EDITION"
+	intro_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	intro_hint.add_theme_font_size_override("font_size", 12)
+	intro_hint.add_theme_color_override("font_color", Color(0.55, 0.68, 0.78))
+	content.add_child(intro_hint)
+	intro_title.modulate.a = 0.0
+	intro_subtitle.modulate.a = 0.0
+	intro_hint.modulate.a = 0.0
+	var camera := camera_fp
+	camera.position = Vector3(0, 13.0, 22.0)
+	camera.rotation = Vector3(deg_to_rad(-22.0), 0.0, 0.0)
+	var intro_tween := create_tween()
+	intro_tween.set_parallel(true)
+	intro_tween.tween_property(camera, "position", Vector3(0, 5.2, 13.5), 4.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	intro_tween.tween_property(camera, "rotation", Vector3(deg_to_rad(-10.0), 0.0, 0.0), 4.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	intro_tween.tween_property(intro_title, "modulate:a", 1.0, 1.2).set_delay(0.45)
+	intro_tween.tween_property(intro_subtitle, "modulate:a", 1.0, 1.1).set_delay(1.25)
+	intro_tween.tween_property(intro_hint, "modulate:a", 1.0, 1.0).set_delay(1.8)
+
+func _start_game() -> void:
+	if game_started:
+		return
+	game_started = true
+	if is_instance_valid(intro_layer):
+		var fade := create_tween()
+		fade.tween_property(intro_layer, "modulate:a", 0.0, 0.55)
+		fade.tween_callback(intro_layer.queue_free)
+	camera_fp.position = Vector3(0, 2.2, 5.5)
+	camera_fp.rotation = Vector3(pitch, yaw, 0.0)
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if not OS.has_feature("mobile") else Input.MOUSE_MODE_VISIBLE
+
 func _process(delta: float) -> void:
+	if not game_started:
+		return
 	if paused_game:
 		return
 	match_time += delta
