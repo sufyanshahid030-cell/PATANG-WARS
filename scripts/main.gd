@@ -41,6 +41,7 @@ var unlocked_kites: Array = []
 var inventory_overlay: Control
 var inventory_count_label: Label
 var inventory_coins_label: Label
+var inventory_cards: Array[Button] = []
 var practice_mode := false
 var paused_game := false
 var wind_level := 1
@@ -734,6 +735,7 @@ func _build_inventory_ui(root: Control) -> void:
 		card.add_theme_stylebox_override("normal", _hud_style(Color(0.09, 0.16, 0.27, 1.0), Color(0.28, 0.47, 0.65, 1.0)))
 		card.add_theme_stylebox_override("pressed", _hud_style(Color(0.13, 0.25, 0.38, 1.0), Color(0.96, 0.72, 0.27, 1.0)))
 		card.text = "🪁\nKITE %02d\nTIER %d" % [index + 1, int(index / 20) + 1]
+		inventory_cards.append(card)
 		grid.add_child(card)
 		card.pressed.connect(_select_inventory_kite.bind(index))
 	_refresh_inventory()
@@ -750,6 +752,16 @@ func _refresh_inventory() -> void:
 		return
 	inventory_count_label.text = "%d / 104 UNLOCKED" % unlocked_kites.size()
 	inventory_coins_label.text = "🪙  %d COINS" % profile_coins
+	for i in range(inventory_cards.size()):
+		var card := inventory_cards[i]
+		var tier := int(i / 20) + 1
+		var state := "EQUIPPED" if i == skin_index else ("UNLOCKED" if unlocked_kites.has(i) else "LOCK %d" % (50 + int(i / 14) * 35))
+		card.text = "🪁\nKITE %02d\nTIER %d  •  %s" % [i + 1, tier, state]
+		var tint := skin_colors[i]
+		var fill := Color(0.09, 0.16, 0.27, 1.0).lerp(tint, 0.13)
+		if i == skin_index:
+			fill = fill.lerp(Color(0.78, 0.57, 0.18), 0.35)
+		card.add_theme_stylebox_override("normal", _hud_style(fill, tint.lightened(0.2)))
 
 func _select_inventory_kite(index: int) -> void:
 	if index < 0 or index >= skin_colors.size():
@@ -1230,6 +1242,7 @@ func _load_profile() -> void:
 	skin_index = int(profile.get_value("player", "skin", 0)) % skin_colors.size()
 	last_daily_reward = str(profile.get_value("player", "daily_date", ""))
 	_apply_kite_skin()
+	_refresh_inventory()
 
 func _save_profile() -> void:
 	profile.set_value("player", "coins", profile_coins)
