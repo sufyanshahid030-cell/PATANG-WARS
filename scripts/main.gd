@@ -106,6 +106,10 @@ func _simulate_flight(delta: float) -> void:
 	kite.position.z = clampf(kite.position.z, -13.0, -3.5)
 	flight_speed = kite_velocity.length() / 5.0
 	kite.rotation = Vector3(-0.12 + kite_velocity.y * 0.045, yaw * 0.18 + kite_velocity.x * 0.08, -kite_velocity.x * 0.11 + cos(match_time * 2.0) * 0.035)
+	var tail := kite.get_node_or_null("Tail")
+	if tail:
+		tail.rotation.z = sin(match_time * 5.2) * 0.12 + kite_velocity.x * 0.035
+		tail.rotation.x = cos(match_time * 3.7) * 0.07
 	if active_camera == 1 and camera_tp:
 		camera_tp.position = camera_tp.position.lerp(Vector3(kite.position.x * 0.22, 7.5 + kite.position.y * 0.12, 13.0), delta * 2.0)
 		camera_tp.look_at(kite.position + Vector3(0, 0.2, -1.0))
@@ -141,6 +145,9 @@ func _simulate_combat(delta: float) -> void:
 	var rival_target := kite_home + Vector3(sin(match_time * (0.72 + difficulty * 0.12)) * (3.2 + difficulty) , 1.1 + sin(match_time * 1.1 * difficulty) * 1.0, -2.0 + cos(match_time * 0.5) * 2.0)
 	opponent.position = opponent.position.lerp(rival_target, delta * (0.8 + float(tournament_round - 1) * 0.18))
 	opponent.rotation = Vector3(sin(match_time) * 0.12, cos(match_time * 0.7) * 0.3, sin(match_time * 1.4) * 0.12)
+	var rival_tail := opponent.get_node_or_null("Tail")
+	if rival_tail:
+		rival_tail.rotation.z = sin(match_time * 4.8 + 1.2) * 0.15
 	var distance := kite.global_position.distance_to(opponent.global_position)
 	if distance < 2.2 and cutting:
 		cut_progress = minf(cut_progress + delta * (0.42 - float(tournament_round - 1) * 0.035), 1.0)
@@ -481,6 +488,7 @@ void fragment() {
 	model.add_child(tie)
 	# Cloth tail with alternating fabric ribbons.
 	var tail_root := Node3D.new()
+	tail_root.name = "Tail"
 	tail_root.position = Vector3(0, -1.55, 0.05)
 	model.add_child(tail_root)
 	for i in range(10):
@@ -502,8 +510,21 @@ func _update_dor_line() -> void:
 		return
 	dor_mesh.clear_surfaces()
 	dor_mesh.surface_begin(Mesh.PRIMITIVE_LINES)
-	dor_mesh.surface_add_vertex(kite.global_position)
-	dor_mesh.surface_add_vertex(kite_home)
+	var start := kite.global_position
+	var finish := kite_home
+	for i in range(12):
+		var t0 := float(i) / 12.0
+		var t1 := float(i + 1) / 12.0
+		var p0 := start.lerp(finish, t0)
+		var p1 := start.lerp(finish, t1)
+		var sag0 := sin(t0 * PI) * (0.10 + abs(wind) * 0.18)
+		var sag1 := sin(t1 * PI) * (0.10 + abs(wind) * 0.18)
+		p0.x += sin(match_time * 2.1 + t0 * 4.0) * sag0
+		p1.x += sin(match_time * 2.1 + t1 * 4.0) * sag1
+		p0.y -= sag0 * 0.35
+		p1.y -= sag1 * 0.35
+		dor_mesh.surface_add_vertex(p0)
+		dor_mesh.surface_add_vertex(p1)
 	dor_mesh.surface_end()
 
 func _build_cameras() -> void:
