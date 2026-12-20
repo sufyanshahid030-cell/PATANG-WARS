@@ -17,6 +17,8 @@ var kite_home := Vector3(0.0, 4.8, -7.0)
 var flight_speed := 0.0
 var opponent: Node3D
 var cutting := false
+var pulling := false
+var time_label: Label
 var cut_progress := 0.0
 var enemy_progress := 0.0
 var round_over := false
@@ -78,14 +80,17 @@ func _process(delta: float) -> void:
 	_process_network_state(delta)
 	_update_remote_kites(delta)
 	if hud:
-		hud.text = "PATANG WARS   •   ROOFTOP TOURNAMENT\nROUND  %d / %d     WINS  %d\nCOINS  %d     XP  %d     KITE  %d/60\nWIND  %d%%     SPEED  %d%%\nCUT  %d%%     RIVAL CUT  %d%%\n%s\nCAMERA  %s  •  Drag / buttons to steer" % [tournament_round, rival_total, tournament_wins, profile_coins, profile_xp, skin_index + 1, int(abs(wind) * 100.0), int(flight_speed * 100.0), int(cut_progress * 100.0), int(enemy_progress * 100.0), combat_status, "FIRST PERSON" if active_camera == 0 else "THIRD PERSON"]
+		hud.text = "WIND  %d km/h     •     %s     •     CUT %d%%" % [int(abs(wind) * 28.0 + 8.0), combat_status, int(cut_progress * 100.0)]
+		if time_label:
+			var remaining := maxi(0, 180 - int(match_time))
+			time_label.text = "%d:%02d" % [remaining / 60, remaining % 60]
 
 func _simulate_flight(delta: float) -> void:
 	if not is_instance_valid(kite):
 		return
 	var wind_force := Vector3(sin(match_time * 0.7) * wind * 1.1, 0.12 + sin(match_time * 1.3) * 0.16, -0.22)
 	var steering_force := Vector3(steer_input.x * 4.2, steer_input.y * 3.2, 0.0)
-	var lift: Vector3 = Vector3.UP * (0.8 + abs(wind) * 1.1 + maxf(kite_velocity.z * -0.08, -0.25))
+	var lift: Vector3 = Vector3.UP * (0.8 + abs(wind) * 1.1 + (1.25 if pulling else 0.0) + maxf(kite_velocity.z * -0.08, -0.25))
 	var tether := (kite_home - kite.position) * 0.42
 	var acceleration: Vector3 = wind_force + steering_force + lift + tether - kite_velocity * 0.72
 	kite_velocity += acceleration * delta
@@ -429,58 +434,208 @@ func _switch_camera() -> void:
 func _build_ui() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_PASS
+	layer.add_child(root)
+	# Compact premium battle HUD, designed for portrait phones.
+	var top := PanelContainer.new()
+	top.anchor_left = 0.035
+	top.anchor_top = 0.035
+	top.anchor_right = 0.965
+	top.anchor_bottom = 0.19
+	top.add_theme_stylebox_override("panel", _hud_style(Color(0.025, 0.075, 0.15, 0.88), Color(0.25, 0.62, 0.92, 0.9)))
+	root.add_child(top)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	top.add_child(row)
+	var player := VBoxContainer.new()
+	player.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(player)
+	var player_name := Label.new()
+	player_name.text = "🇵🇰  SHADOW"
+	player_name.add_theme_font_size_override("font_size", 17)
+	player.add_child(player_name)
+	var player_level := Label.new()
+	player_level.text = "🏆  LEVEL 09"
+	player_level.add_theme_font_size_override("font_size", 13)
+	player.add_child(player_level)
+	var timer_box := PanelContainer.new()
+	timer_box.custom_minimum_size = Vector2(94, 0)
+	timer_box.add_theme_stylebox_override("panel", _hud_style(Color(0.02, 0.11, 0.20, 0.95), Color(0.85, 0.63, 0.22, 1.0)))
+	row.add_child(timer_box)
+	var timer_stack := VBoxContainer.new()
+	timer_stack.add_theme_constant_override("separation", 0)
+	timer_box.add_child(timer_stack)
+	var timer_title := Label.new()
+	timer_title.text = "TIME"
+	timer_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	timer_title.add_theme_font_size_override("font_size", 11)
+	timer_stack.add_child(timer_title)
+	time_label = Label.new()
+	time_label.text = "03:00"
+	time_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	time_label.add_theme_font_size_override("font_size", 25)
+	time_label.add_theme_color_override("font_color", Color(1.0, 0.78, 0.26))
+	timer_stack.add_child(time_label)
+	var rival := VBoxContainer.new()
+	rival.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(rival)
+	var rival_name := Label.new()
+	rival_name.text = "SKY MASTER"
+	rival_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	rival_name.add_theme_font_size_override("font_size", 16)
+	rival.add_child(rival_name)
+	var rival_level := Label.new()
+	rival_level.text = "LEVEL 08  🏆"
+	rival_level.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	rival_level.add_theme_font_size_override("font_size", 13)
+	rival.add_child(rival_level)
 	hud = Label.new()
-	hud.position = Vector2(24, 20)
-	hud.add_theme_font_size_override("font_size", 15)
-	hud.add_theme_color_override("font_color", Color.WHITE)
-	hud.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
+	hud.anchor_left = 0.10
+	hud.anchor_top = 0.205
+	hud.anchor_right = 0.90
+	hud.anchor_bottom = 0.255
+	hud.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hud.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	hud.add_theme_font_size_override("font_size", 13)
+	hud.add_theme_color_override("font_color", Color(1.0, 0.93, 0.68))
+	hud.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
 	hud.add_theme_constant_override("shadow_offset_x", 2)
 	hud.add_theme_constant_override("shadow_offset_y", 2)
-	layer.add_child(hud)
-	var switch := Button.new()
-	switch.text = "CAMERA"
-	switch.position = Vector2(24, 145)
-	switch.size = Vector2(150, 52)
-	switch.pressed.connect(_switch_camera)
-	layer.add_child(switch)
-	var steer_left := Button.new()
-	steer_left.text = "◀"
-	steer_left.position = Vector2(24, 560)
-	steer_left.size = Vector2(90, 90)
-	layer.add_child(steer_left)
-	steer_left.button_down.connect(func(): steer_input.x = -1.0)
-	steer_left.button_up.connect(func(): steer_input.x = 0.0)
-	var steer_right := Button.new()
-	steer_right.text = "▶"
-	steer_right.position = Vector2(130, 560)
-	steer_right.size = Vector2(90, 90)
-	layer.add_child(steer_right)
-	steer_right.button_down.connect(func(): steer_input.x = 1.0)
-	steer_right.button_up.connect(func(): steer_input.x = 0.0)
-	var up_button := Button.new()
-	up_button.text = "UP"
-	up_button.position = Vector2(130, 455)
-	up_button.size = Vector2(90, 70)
-	layer.add_child(up_button)
-	up_button.button_down.connect(func(): steer_input.y = 1.0)
-	up_button.button_up.connect(func(): steer_input.y = 0.0)
-	var cut_button := Button.new()
-	cut_button.text = "HOLD  CUT"
-	cut_button.position = Vector2(1010, 560)
-	cut_button.size = Vector2(190, 90)
-	layer.add_child(cut_button)
-	cut_button.button_down.connect(func(): cutting = true)
-	cut_button.button_up.connect(func(): cutting = false)
-	var down_button := Button.new()
-	down_button.text = "DOWN"
-	down_button.position = Vector2(24, 455)
-	down_button.size = Vector2(90, 70)
-	layer.add_child(down_button)
-	down_button.button_down.connect(func(): steer_input.y = -1.0)
-	down_button.button_up.connect(func(): steer_input.y = 0.0)
-	_build_chat_ui(layer)
-	_build_progression_ui(layer)
-	_build_game_options(layer)
+	root.add_child(hud)
+	var camera_button := Button.new()
+	camera_button.text = "CAM"
+	camera_button.anchor_left = 0.04
+	camera_button.anchor_top = 0.215
+	camera_button.anchor_right = 0.18
+	camera_button.anchor_bottom = 0.265
+	camera_button.add_theme_font_size_override("font_size", 12)
+	root.add_child(camera_button)
+	camera_button.pressed.connect(_switch_camera)
+	var inventory_button := Button.new()
+	inventory_button.text = "KITES"
+	inventory_button.anchor_left = 0.82
+	inventory_button.anchor_top = 0.215
+	inventory_button.anchor_right = 0.96
+	inventory_button.anchor_bottom = 0.265
+	inventory_button.add_theme_font_size_override("font_size", 12)
+	root.add_child(inventory_button)
+	inventory_button.pressed.connect(_next_skin)
+	# Virtual analogue joystick.
+	var joystick := PanelContainer.new()
+	joystick.anchor_left = 0.045
+	joystick.anchor_top = 0.775
+	joystick.anchor_right = 0.32
+	joystick.anchor_bottom = 0.965
+	joystick.add_theme_stylebox_override("panel", _hud_style(Color(0.08, 0.15, 0.22, 0.48), Color(0.8, 0.88, 0.95, 0.65)))
+	root.add_child(joystick)
+	var stick_label := Label.new()
+	stick_label.text = "◉"
+	stick_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	stick_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	stick_label.add_theme_font_size_override("font_size", 56)
+	stick_label.add_theme_color_override("font_color", Color(0.92, 0.96, 1.0, 0.8))
+	joystick.add_child(stick_label)
+	joystick.gui_input.connect(func(event: InputEvent):
+		if event is InputEventScreenTouch:
+			if event.pressed:
+				_update_joystick(event.position, joystick.size)
+			else:
+				steer_input = Vector2.ZERO
+		elif event is InputEventScreenDrag:
+			_update_joystick(event.position, joystick.size)
+		elif event is InputEventMouseButton:
+			if event.pressed:
+				_update_joystick(event.position, joystick.size)
+			else:
+				steer_input = Vector2.ZERO
+		elif event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+			_update_joystick(event.position, joystick.size)
+	)
+	var action_row := HBoxContainer.new()
+	action_row.anchor_left = 0.48
+	action_row.anchor_top = 0.79
+	action_row.anchor_right = 0.97
+	action_row.anchor_bottom = 0.965
+	action_row.add_theme_constant_override("separation", 12)
+	root.add_child(action_row)
+	var release := Button.new()
+	release.text = "✂\nRELEASE"
+	release.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	release.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	release.add_theme_font_size_override("font_size", 17)
+	release.add_theme_color_override("font_color", Color(1.0, 0.92, 0.92))
+	release.add_theme_stylebox_override("normal", _hud_style(Color(0.62, 0.055, 0.09, 0.96), Color(1.0, 0.38, 0.38, 1.0)))
+	action_row.add_child(release)
+	release.button_down.connect(func(): cutting = true)
+	release.button_up.connect(func(): cutting = false)
+	var pull := Button.new()
+	pull.text = "↗\nPULL"
+	pull.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pull.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	pull.add_theme_font_size_override("font_size", 18)
+	pull.add_theme_color_override("font_color", Color(0.92, 1.0, 0.92))
+	pull.add_theme_stylebox_override("normal", _hud_style(Color(0.035, 0.42, 0.19, 0.96), Color(0.35, 1.0, 0.58, 1.0)))
+	action_row.add_child(pull)
+	pull.button_down.connect(func(): pulling = true)
+	pull.button_up.connect(func(): pulling = false)
+	var pause := Button.new()
+	pause.text = "Ⅱ"
+	pause.anchor_left = 0.87
+	pause.anchor_top = 0.035
+	pause.anchor_right = 0.96
+	pause.anchor_bottom = 0.085
+	root.add_child(pause)
+	pause.pressed.connect(_toggle_pause)
+	pause_panel = PanelContainer.new()
+	pause_panel.anchor_left = 0.14
+	pause_panel.anchor_top = 0.34
+	pause_panel.anchor_right = 0.86
+	pause_panel.anchor_bottom = 0.62
+	pause_panel.visible = false
+	pause_panel.add_theme_stylebox_override("panel", _hud_style(Color(0.025, 0.07, 0.14, 0.97), Color(0.3, 0.7, 1.0, 1.0)))
+	root.add_child(pause_panel)
+	var pause_layout := VBoxContainer.new()
+	pause_layout.add_theme_constant_override("separation", 12)
+	pause_panel.add_child(pause_layout)
+	var pause_title := Label.new()
+	pause_title.text = "GAME PAUSED"
+	pause_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pause_title.add_theme_font_size_override("font_size", 24)
+	pause_layout.add_child(pause_title)
+	var resume := Button.new()
+	resume.text = "RESUME FLIGHT"
+	resume.custom_minimum_size = Vector2(0, 54)
+	pause_layout.add_child(resume)
+	resume.pressed.connect(_toggle_pause)
+	var restart := Button.new()
+	restart.text = "RESTART ROUND"
+	restart.custom_minimum_size = Vector2(0, 54)
+	pause_layout.add_child(restart)
+	restart.pressed.connect(func():
+		_restart_tournament()
+		paused_game = false
+		pause_panel.visible = false
+	)
+
+func _hud_style(fill: Color, border_color: Color) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = fill
+	style.border_color = border_color
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(16)
+	style.content_margin_left = 10
+	style.content_margin_right = 10
+	style.content_margin_top = 7
+	style.content_margin_bottom = 7
+	return style
+
+func _update_joystick(pos: Vector2, size: Vector2) -> void:
+	var center := size * 0.5
+	var half := maxf(minf(size.x, size.y) * 0.42, 1.0)
+	steer_input = Vector2((pos.x - center.x) / half, -(pos.y - center.y) / half).limit_length(1.0)
+
 
 var chat_log: RichTextLabel
 var chat_input: LineEdit
