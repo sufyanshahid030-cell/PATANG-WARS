@@ -5,6 +5,8 @@ var dor_line: MeshInstance3D
 var dor_mesh: ImmediateMesh
 var camera_fp: Camera3D
 var camera_tp: Camera3D
+var first_person_rig: Node3D
+var spool_root: Node3D
 var active_camera := 0
 var yaw := 0.0
 var pitch := -0.12
@@ -69,6 +71,7 @@ func _ready() -> void:
 	_build_kite()
 	_build_opponent()
 	_build_cameras()
+	_build_first_person_rig()
 	_build_ui()
 	_build_cinematic_intro()
 	_load_profile()
@@ -175,6 +178,7 @@ func _process(delta: float) -> void:
 	wind = (0.35 + sin(match_time * 0.55) * 0.2) * wind_scale
 	_update_world_lighting()
 	_simulate_flight(delta)
+	_animate_first_person_rig(delta)
 	_update_dor_line()
 	if multiplayer.multiplayer_peer == null:
 		if not practice_mode:
@@ -790,6 +794,16 @@ func _build_first_person_rig() -> void:
 		thread.rotation.x = deg_to_rad(90.0)
 		thread.material_override = _mat(Color(0.86, 0.79, 0.62))
 		spool_root.add_child(thread)
+
+func _animate_first_person_rig(delta: float) -> void:
+	if not is_instance_valid(first_person_rig):
+		return
+	var bob := sin(match_time * 2.4) * 0.018
+	first_person_rig.position = Vector3(0.0, bob, 0.0)
+	if is_instance_valid(spool_root):
+		var reel_rate := 1.2 if pulling else 0.35
+		spool_root.rotation.z = deg_to_rad(-18.0) + sin(match_time * reel_rate) * 0.035
+		spool_root.rotation.x = deg_to_rad(18.0) + (0.08 if pulling else 0.0) + sin(match_time * 1.7) * 0.018
 
 func _build_ui() -> void:
 	var layer := CanvasLayer.new()
